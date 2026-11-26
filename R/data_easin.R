@@ -228,7 +228,7 @@ prepare_easin_data <- function(
   ) {
     ecokit::stop_ctx(
       paste0(
-        "The model_dir argument must be provided either directly or via the ",
+        "model_dir must be provided either directly or via the ",
         "`onesdm_model_dir` option."
       ),
       cat_timestamp = FALSE
