@@ -383,30 +383,71 @@
 #' @export
 
 process_models <- function(
-    model_dir = NULL, models_prefix = "models",
-    climate_dir = NULL, resolution = 10L, verbose = TRUE,
-    easin_ids = NULL, gbif_ids = NULL, coordinates = NULL,
-    climate_scenario = "all", climate_model = "all", climate_year = "all",
-    var_names = NULL, pft_type = "cross-walk", pft_id = NULL,
-    bias_group = "none", vif_th = 10L, pres_buffer = 1000L, abs_buffer = 10L,
-    abs_exclude_ext = list(), min_pres_grids = 50L,
-    cv_folds = 5L, cv_block_size = 500L,
-    cv_random = TRUE, abs_ratio = 20L, model_n_reps = 5L, n_cores = 4L,
-    sdm_methods = c("glm", "glmnet", "gam", "maxent", "rf"),
-    sdm_settings = NULL, proj_extent = "modelling_area") {
-
+  model_dir = NULL,
+  models_prefix = "models",
+  climate_dir = NULL,
+  resolution = 10L,
+  verbose = TRUE,
+  easin_ids = NULL,
+  gbif_ids = NULL,
+  coordinates = NULL,
+  climate_scenario = "all",
+  climate_model = "all",
+  climate_year = "all",
+  var_names = NULL,
+  pft_type = "cross-walk",
+  pft_id = NULL,
+  bias_group = "none",
+  vif_th = 10L,
+  pres_buffer = 1000L,
+  abs_buffer = 10L,
+  abs_exclude_ext = list(),
+  min_pres_grids = 50L,
+  cv_folds = 5L,
+  cv_block_size = 500L,
+  cv_random = TRUE,
+  abs_ratio = 20L,
+  model_n_reps = 5L,
+  n_cores = 4L,
+  sdm_methods = c("glm", "glmnet", "gam", "maxent", "rf"),
+  sdm_settings = NULL,
+  proj_extent = "modelling_area"
+) {
   down_clim <- down_lu <- species <- block_group <- cv <- n_pseudo_abs <- x <-
     training_abs <- training_pres <- test_abs <- test_pres <- valid <- label <-
-    var_name <- out_file <- out_file_name <- year <- lu_file <- climate_file <-
-    mod_method <- climate_model_abb <- climate_option <- packages <- y <-
-    response_curves <- n_model_reps <- cv_summary <- model_rep_id <- value <-
-    model_rep_results <- sdm_method <- variable_importance <- NULL
+      var_name <- out_file <- out_file_name <- year <- lu_file <- climate_file <-
+        mod_method <- climate_model_abb <- climate_option <- packages <- y <-
+          response_curves <- n_model_reps <- cv_summary <- model_rep_id <- value <-
+            model_rep_results <- sdm_method <- variable_importance <- NULL
 
   ecokit::check_packages(
-    c("usdm", "sdm", "parallelly", "future.apply", "future", "gtools", "fs",
-      "tidyr", "withr", "sf", "terra", "crayon", "purrr", "tibble", "dplyr",
-      "rworldmap", "rworldxtra", "tidyterra", "ragg", "ggplot2", "stringr",
-      "grid", "ggtext", "scales"))
+    c(
+      "usdm",
+      "sdm",
+      "parallelly",
+      "future.apply",
+      "future",
+      "gtools",
+      "fs",
+      "tidyr",
+      "withr",
+      "sf",
+      "terra",
+      "crayon",
+      "purrr",
+      "tibble",
+      "dplyr",
+      "rworldmap",
+      "rworldxtra",
+      "tidyterra",
+      "ragg",
+      "ggplot2",
+      "stringr",
+      "grid",
+      "ggtext",
+      "scales"
+    )
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -416,23 +457,42 @@ process_models <- function(
 
   # Directories
   model_dir <- ecokit::assign_from_options(
-    model_dir, "onesdm_model_dir", "character")
+    model_dir,
+    "onesdm_model_dir",
+    "character"
+  )
   climate_dir <- ecokit::assign_from_options(
-    climate_dir, "onesdm_climate_dir", "character")
+    climate_dir,
+    "onesdm_climate_dir",
+    "character"
+  )
 
   resolution <- ecokit::assign_from_options(
-    resolution, "onesdm_resolution", c("numeric", "integer"))
+    resolution,
+    "onesdm_resolution",
+    c("numeric", "integer")
+  )
   verbose <- ecokit::assign_from_options(verbose, "onesdm_verbose", "logical")
 
   # Species data
   easin_ids <- ecokit::assign_from_options(
-    easin_ids, "onesdm_easin_ids", "character", allow_null = TRUE)
+    easin_ids,
+    "onesdm_easin_ids",
+    "character",
+    allow_null = TRUE
+  )
   gbif_ids <- ecokit::assign_from_options(
-    gbif_ids, "onesdm_gbif_ids",
-    c("numeric", "character", "integer"), allow_null = TRUE)
+    gbif_ids,
+    "onesdm_gbif_ids",
+    c("numeric", "character", "integer"),
+    allow_null = TRUE
+  )
   coordinates <- ecokit::assign_from_options(
-    coordinates, "onesdm_coordinates",
-    c("data.frame", "matrix"), allow_null = TRUE)
+    coordinates,
+    "onesdm_coordinates",
+    c("data.frame", "matrix"),
+    allow_null = TRUE
+  )
 
   # at least one of easin_ids, gbif_ids, coordinates must be provided
   if (is.null(easin_ids) && is.null(gbif_ids) && is.null(coordinates)) {
@@ -440,62 +500,124 @@ process_models <- function(
       paste0(
         "At least one of the arguments `easin_ids`, `gbif_ids`, ",
         "or `coordinates` must be provided either directly or via the ",
-        "corresponding options."),
-      easin_ids = easin_ids, gbif_ids = gbif_ids, coordinates = coordinates,
-      cat_timestamp = FALSE)
+        "corresponding options."
+      ),
+      easin_ids = easin_ids,
+      gbif_ids = gbif_ids,
+      coordinates = coordinates,
+      cat_timestamp = FALSE
+    )
   }
 
   # Climate and land use data
   climate_scenario <- ecokit::assign_from_options(
-    climate_scenario, "onesdm_climate_scenario", "character")
+    climate_scenario,
+    "onesdm_climate_scenario",
+    "character"
+  )
   climate_model <- ecokit::assign_from_options(
-    climate_model, "onesdm_climate_model", "character")
+    climate_model,
+    "onesdm_climate_model",
+    "character"
+  )
   climate_year <- ecokit::assign_from_options(
-    climate_year, "onesdm_climate_year", "character")
+    climate_year,
+    "onesdm_climate_year",
+    "character"
+  )
 
   var_names <- ecokit::assign_from_options(
-    var_names, "onesdm_var_names", "character")
+    var_names,
+    "onesdm_var_names",
+    "character"
+  )
   pft_id <- ecokit::assign_from_options(
-    pft_id, "onesdm_pft_id",
-    c("numeric", "character", "integer"), allow_null = TRUE)
+    pft_id,
+    "onesdm_pft_id",
+    c("numeric", "character", "integer"),
+    allow_null = TRUE
+  )
   pft_type <- ecokit::assign_from_options(
-    pft_type, "onesdm_pft_type", "character")
+    pft_type,
+    "onesdm_pft_type",
+    "character"
+  )
   vif_th <- ecokit::assign_from_options(
-    vif_th, "onesdm_vif_th", c("numeric", "integer"))
+    vif_th,
+    "onesdm_vif_th",
+    c("numeric", "integer")
+  )
   bias_group <- ecokit::assign_from_options(
-    bias_group, "onesdm_bias_group", "character")
+    bias_group,
+    "onesdm_bias_group",
+    "character"
+  )
   bias_group <- tolower(bias_group)
 
   # Modelling parameters
   pres_buffer <- ecokit::assign_from_options(
-    pres_buffer, "onesdm_pres_buffer", c("numeric", "integer"),
-    allow_null = TRUE)
+    pres_buffer,
+    "onesdm_pres_buffer",
+    c("numeric", "integer"),
+    allow_null = TRUE
+  )
   abs_ratio <- ecokit::assign_from_options(
-    abs_ratio, "onesdm_abs_ratio", c("numeric", "integer"))
+    abs_ratio,
+    "onesdm_abs_ratio",
+    c("numeric", "integer")
+  )
   abs_buffer <- ecokit::assign_from_options(
-    abs_buffer, "onesdm_abs_buffer", c("numeric", "integer"), allow_null = TRUE)
+    abs_buffer,
+    "onesdm_abs_buffer",
+    c("numeric", "integer"),
+    allow_null = TRUE
+  )
   abs_exclude_ext <- ecokit::assign_from_options(
-    abs_exclude_ext, "onesdm_abs_exclude_ext", "list")
+    abs_exclude_ext,
+    "onesdm_abs_exclude_ext",
+    "list"
+  )
   min_pres_grids <- ecokit::assign_from_options(
-    min_pres_grids, "onesdm_min_pres_grids", c("numeric", "integer"))
+    min_pres_grids,
+    "onesdm_min_pres_grids",
+    c("numeric", "integer")
+  )
 
   model_n_reps <- ecokit::assign_from_options(
-    model_n_reps, "onesdm_model_n_reps", c("numeric", "integer"))
+    model_n_reps,
+    "onesdm_model_n_reps",
+    c("numeric", "integer")
+  )
   cv_folds <- ecokit::assign_from_options(
-    cv_folds, "onesdm_cv_folds", c("numeric", "integer"))
+    cv_folds,
+    "onesdm_cv_folds",
+    c("numeric", "integer")
+  )
   cv_block_size <- ecokit::assign_from_options(
-    cv_block_size, "onesdm_cv_block_size", c("numeric", "integer"))
+    cv_block_size,
+    "onesdm_cv_block_size",
+    c("numeric", "integer")
+  )
   cv_random <- ecokit::assign_from_options(
-    cv_random, "onesdm_cv_random", "logical")
+    cv_random,
+    "onesdm_cv_random",
+    "logical"
+  )
   n_cores <- ecokit::assign_from_options(
-    n_cores, "onesdm_model_n_cores", c("numeric", "integer"))
+    n_cores,
+    "onesdm_model_n_cores",
+    c("numeric", "integer")
+  )
 
   # # ********************************************************************** #
   # Creating directories ------
   # # ********************************************************************** #
 
-  if (is.null(models_prefix) || length(models_prefix) != 1L ||
-      !nzchar(models_prefix)) {
+  if (
+    is.null(models_prefix) ||
+      length(models_prefix) != 1L ||
+      !nzchar(models_prefix)
+  ) {
     models_prefix <- "models"
   }
   models_prefix <- stringr::str_remove(models_prefix, "^_|_$") %>%
@@ -503,7 +625,9 @@ process_models <- function(
     stringr::str_to_lower()
 
   dir_models <- fs::path(
-    model_dir, paste0(models_prefix, "_res_", resolution))
+    model_dir,
+    paste0(models_prefix, "_res_", resolution)
+  )
   dir_model_data <- fs::path(dir_models, "modelling_data")
   dir_fit <- fs::path(dir_models, "fitted_models")
   # directory path for projections of model repetitions
@@ -513,8 +637,8 @@ process_models <- function(
   # directory path for final summary of projections
   dir_proj <- fs::path(dir_models, "projections")
   fs::dir_create(
-    c(dir_models, dir_model_data, dir_fit, dir_proj_reps,
-      dir_proj_cv, dir_proj))
+    c(dir_models, dir_model_data, dir_fit, dir_proj_reps, dir_proj_cv, dir_proj)
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -529,8 +653,12 @@ process_models <- function(
     ecokit::stop_ctx(
       paste0(
         "Invalid climate_scenario value(s). Valid options are: ",
-        toString(valid_clim_scenarios), "."),
-      climate_scenario = climate_scenario, cat_timestamp = FALSE)
+        toString(valid_clim_scenarios),
+        "."
+      ),
+      climate_scenario = climate_scenario,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -542,8 +670,12 @@ process_models <- function(
     ecokit::stop_ctx(
       paste0(
         "Invalid climate_model value(s). Valid options are: ",
-        toString(valid_clim_models), "."),
-      climate_model = climate_model, cat_timestamp = FALSE)
+        toString(valid_clim_models),
+        "."
+      ),
+      climate_model = climate_model,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -555,18 +687,22 @@ process_models <- function(
     ecokit::stop_ctx(
       paste0(
         "Invalid climate_year value(s). Valid options are: ",
-        toString(valid_clim_years), "."),
-      climate_year = climate_year, cat_timestamp = FALSE)
+        toString(valid_clim_years),
+        "."
+      ),
+      climate_year = climate_year,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
 
   make_future_predictions <- purrr::none(
     list(climate_scenario, climate_model, climate_year),
-    ~ any(.x == "none") || is.null(.x))
+    ~ any(.x == "none") || is.null(.x)
+  )
 
   if (make_future_predictions) {
-
     if (all(climate_scenario == "all")) {
       climate_scenario <- c("ssp126", "ssp370", "ssp585")
     }
@@ -576,16 +712,16 @@ process_models <- function(
     if (all(climate_year == "all")) {
       climate_year <- c("2011_2040", "2041_2070", "2071_2100")
     }
-
   } else {
-
     ecokit::cat_time(
       paste0(
         "No climate data will be used for future predictions as one of the ",
         "climate_scenario, climate_model, or climate_year arguments is ",
-        "set to `none` or `NULL`."),
-      cat_timestamp = FALSE, verbose = verbose)
-
+        "set to `none` or `NULL`."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
   }
 
   # # ********************************************************************** #
@@ -593,20 +729,33 @@ process_models <- function(
   ## `bias_group` ----
 
   valid_bias_groups <- c(
-    "amphibians", "birds", "mammals", "molluscs", "plants", "reptiles", "none")
+    "amphibians",
+    "birds",
+    "mammals",
+    "molluscs",
+    "plants",
+    "reptiles",
+    "none"
+  )
 
   if (is.null(bias_group) || length(bias_group) != 1L || !nzchar(bias_group)) {
     ecokit::stop_ctx(
       "The `bias_group` argument must be a single non-empty string.",
-      bias_group = bias_group, cat_timestamp = FALSE)
+      bias_group = bias_group,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!(bias_group %in% valid_bias_groups)) {
     ecokit::stop_ctx(
       paste0(
         "Invalid `bias_group` value. Valid options are: ",
-        toString(valid_bias_groups), "."),
-      bias_group = bias_group, cat_timestamp = FALSE)
+        toString(valid_bias_groups),
+        "."
+      ),
+      bias_group = bias_group,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -618,7 +767,9 @@ process_models <- function(
     ecokit::stop_ctx(
       "The `abs_exclude_ext` argument must be a list.",
       abs_exclude_ext = abs_exclude_ext,
-      class_abs_exclude_ext = class(abs_exclude_ext), cat_timestamp = FALSE)
+      class_abs_exclude_ext = class(abs_exclude_ext),
+      cat_timestamp = FALSE
+    )
   }
 
   if (length(abs_exclude_ext) > 0L) {
@@ -627,10 +778,12 @@ process_models <- function(
       ecokit::stop_ctx(
         paste0(
           "All elements in the `abs_exclude_ext` argument must ",
-          "be SpatExtent objects."),
+          "be SpatExtent objects."
+        ),
         abs_exclude_ext = abs_exclude_ext,
         class_abs_exclude_ext = purrr::map(abs_exclude_ext, class),
-        cat_timestamp = FALSE)
+        cat_timestamp = FALSE
+      )
     }
 
     # check that all extents have valid coordinate ranges
@@ -640,7 +793,9 @@ process_models <- function(
         ext_id = seq_along(abs_exclude_ext),
         valid = dplyr::case_when(
           xmin >= -180L & xmax <= 180L & ymin >= -90L & ymax <= 90L ~ TRUE,
-          .default = FALSE)) %>%
+          .default = FALSE
+        )
+      ) %>%
       dplyr::filter(!valid)
 
     if (nrow(invalid_extents_n) > 0L) {
@@ -648,10 +803,12 @@ process_models <- function(
         paste0(
           "All extents in the `abs_exclude_ext` argument must have valid ",
           "coordinate ranges: xmin >= -180, xmax <= 180, ",
-          "ymin >= -90, ymax <= 90."),
+          "ymin >= -90, ymax <= 90."
+        ),
         invalid_extents_n = invalid_extents_n,
         invalid_extents_ids = invalid_extents_n$ext_id,
-        cat_timestamp = FALSE)
+        cat_timestamp = FALSE
+      )
     }
   }
 
@@ -662,7 +819,9 @@ process_models <- function(
   if (!is.numeric(vif_th) || length(vif_th) != 1L || vif_th <= 0L) {
     ecokit::stop_ctx(
       "The `vif_th` argument must be a single positive numeric or `NULL`.",
-      vif_th = vif_th, cat_timestamp = FALSE)
+      vif_th = vif_th,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -672,13 +831,18 @@ process_models <- function(
   all_vars_valid <- all(var_names %in% unique(OneSDM::climate_data$var_name))
   if (!all_vars_valid) {
     invalid_var_names <- setdiff(
-      var_names, unique(OneSDM::climate_data$var_name))
+      var_names,
+      unique(OneSDM::climate_data$var_name)
+    )
     ecokit::stop_ctx(
       paste0(
         "One or more variable names in `var_names` are invalid. Please ",
-        "refer to `OneSDM::climate_data` for valid variable names."),
-      var_names = var_names, invalid_var_names = invalid_var_names,
-      cat_timestamp = FALSE)
+        "refer to `OneSDM::climate_data` for valid variable names."
+      ),
+      var_names = var_names,
+      invalid_var_names = invalid_var_names,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -686,14 +850,16 @@ process_models <- function(
   ## `pft_id` / `pft_type` ----
 
   if (!is.null(pft_id)) {
-
     valid_pft_types <- c("original", "cross-walk")
     if (length(pft_type) != 1L || !(pft_type %in% valid_pft_types)) {
       ecokit::stop_ctx(
         paste0(
           "The `pft_type` argument must be a single string with one of the ",
-          "following values: 'original' or 'cross-walk'."),
-        pft_type = pft_type, cat_timestamp = FALSE)
+          "following values: 'original' or 'cross-walk'."
+        ),
+        pft_type = pft_type,
+        cat_timestamp = FALSE
+      )
     }
 
     if (pft_type == "original") {
@@ -707,9 +873,13 @@ process_models <- function(
       ecokit::stop_ctx(
         paste0(
           "One or more `pft_id` values are invalid for the specified ",
-          "`pft_type`."),
-        pft_type = pft_type, pft_id = pft_id,
-        invalid_pft_ids = invalid_pft_ids, cat_timestamp = FALSE)
+          "`pft_type`."
+        ),
+        pft_type = pft_type,
+        pft_id = pft_id,
+        invalid_pft_ids = invalid_pft_ids,
+        cat_timestamp = FALSE
+      )
     }
   }
 
@@ -720,14 +890,18 @@ process_models <- function(
   if (!is.numeric(cv_folds) || length(cv_folds) != 1L || cv_folds <= 0L) {
     ecokit::stop_ctx(
       "The `cv_folds` argument must be a single positive numeric.",
-      cv_folds = cv_folds, cat_timestamp = FALSE)
+      cv_folds = cv_folds,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!is.integer(cv_folds)) {
     if (cv_folds != as.integer(cv_folds)) {
       ecokit::stop_ctx(
         "The `cv_folds` argument must be an integer value.",
-        cv_folds = cv_folds, cat_timestamp = FALSE)
+        cv_folds = cv_folds,
+        cat_timestamp = FALSE
+      )
     }
     cv_folds <- as.integer(cv_folds)
   }
@@ -735,7 +909,9 @@ process_models <- function(
   if (cv_folds > 10L || cv_folds < 1L) {
     ecokit::stop_ctx(
       "The `cv_folds` argument must be between 1 and 10.",
-      cv_folds = cv_folds, cat_timestamp = FALSE)
+      cv_folds = cv_folds,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -745,14 +921,18 @@ process_models <- function(
   if (!is.numeric(n_cores) || length(n_cores) != 1L || n_cores <= 0L) {
     ecokit::stop_ctx(
       "The `n_cores` argument must be a single positive numeric.",
-      n_cores = n_cores, cat_timestamp = FALSE)
+      n_cores = n_cores,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!is.integer(n_cores)) {
     if (n_cores != as.integer(n_cores)) {
       ecokit::stop_ctx(
         "The `n_cores` argument must be an integer value.",
-        n_cores = n_cores, cat_timestamp = FALSE)
+        n_cores = n_cores,
+        cat_timestamp = FALSE
+      )
     }
     n_cores <- as.integer(n_cores)
   }
@@ -760,8 +940,12 @@ process_models <- function(
   if (n_cores > parallelly::availableCores()) {
     warning(
       "Argument `n_cores` exceeds the number of available CPU cores.\n",
-      "n_cores: ", n_cores, "; available cores: ", parallelly::availableCores(),
-      call. = FALSE)
+      "n_cores: ",
+      n_cores,
+      "; available cores: ",
+      parallelly::availableCores(),
+      call. = FALSE
+    )
     n_cores <- parallelly::availableCores()
   }
 
@@ -769,11 +953,16 @@ process_models <- function(
 
   ## `cv_block_size` ------
 
-  if (!is.numeric(cv_block_size) || length(cv_block_size) != 1L ||
-      cv_block_size <= 0L) {
+  if (
+    !is.numeric(cv_block_size) ||
+      length(cv_block_size) != 1L ||
+      cv_block_size <= 0L
+  ) {
     ecokit::stop_ctx(
       "The `cv_block_size` argument must be a single positive numeric.",
-      cv_block_size = cv_block_size, cat_timestamp = FALSE)
+      cv_block_size = cv_block_size,
+      cat_timestamp = FALSE
+    )
   }
 
   # # ********************************************************************** #
@@ -783,14 +972,18 @@ process_models <- function(
   if (!is.numeric(abs_ratio) || length(abs_ratio) != 1L || abs_ratio <= 0L) {
     ecokit::stop_ctx(
       "The `abs_ratio` argument must be a single positive numeric.",
-      abs_ratio = abs_ratio, cat_timestamp = FALSE)
+      abs_ratio = abs_ratio,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!is.integer(abs_ratio)) {
     if (abs_ratio != as.integer(abs_ratio)) {
       ecokit::stop_ctx(
         "The `abs_ratio` argument must be an integer value.",
-        abs_ratio = abs_ratio, cat_timestamp = FALSE)
+        abs_ratio = abs_ratio,
+        cat_timestamp = FALSE
+      )
     }
     abs_ratio <- as.integer(abs_ratio)
   }
@@ -799,18 +992,25 @@ process_models <- function(
 
   ## `model_n_reps` -----
 
-  if (!is.numeric(model_n_reps) || length(model_n_reps) != 1L ||
-      model_n_reps <= 0L) {
+  if (
+    !is.numeric(model_n_reps) ||
+      length(model_n_reps) != 1L ||
+      model_n_reps <= 0L
+  ) {
     ecokit::stop_ctx(
       "The `model_n_reps` argument must be a single positive numeric.",
-      model_n_reps = model_n_reps, cat_timestamp = FALSE)
+      model_n_reps = model_n_reps,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!is.integer(model_n_reps)) {
     if (model_n_reps != as.integer(model_n_reps)) {
       ecokit::stop_ctx(
         "The `model_n_reps` argument must be an integer value.",
-        model_n_reps = model_n_reps, cat_timestamp = FALSE)
+        model_n_reps = model_n_reps,
+        cat_timestamp = FALSE
+      )
     }
     model_n_reps <- as.integer(model_n_reps)
   }
@@ -819,18 +1019,25 @@ process_models <- function(
 
   ## `min_pres_grids` -----
 
-  if (!is.numeric(min_pres_grids) || length(min_pres_grids) != 1L ||
-      min_pres_grids <= 10L) {
+  if (
+    !is.numeric(min_pres_grids) ||
+      length(min_pres_grids) != 1L ||
+      min_pres_grids <= 10L
+  ) {
     ecokit::stop_ctx(
       "The `min_pres_grids` argument must be a single numeric value > 10.",
-      min_pres_grids = min_pres_grids, cat_timestamp = FALSE)
+      min_pres_grids = min_pres_grids,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!is.integer(min_pres_grids)) {
     if (min_pres_grids != as.integer(min_pres_grids)) {
       ecokit::stop_ctx(
         "The `min_pres_grids` argument must be an integer value.",
-        min_pres_grids = min_pres_grids, cat_timestamp = FALSE)
+        min_pres_grids = min_pres_grids,
+        cat_timestamp = FALSE
+      )
     }
     min_pres_grids <- as.integer(min_pres_grids)
   }
@@ -840,48 +1047,93 @@ process_models <- function(
   ## `sdm_methods` -----
 
   sdm_method_valid <- any(
-    is.null(sdm_methods), length(sdm_methods) == 0L, !is.character(sdm_methods))
+    is.null(sdm_methods),
+    length(sdm_methods) == 0L,
+    !is.character(sdm_methods)
+  )
   if (sdm_method_valid) {
     ecokit::stop_ctx(
       "Invalid model method",
-      sdm_methods = sdm_methods, class_sdm_method = class(sdm_methods),
-      valid_sdm_methods = valid_sdm_methods)
+      sdm_methods = sdm_methods,
+      class_sdm_method = class(sdm_methods),
+      valid_sdm_methods = valid_sdm_methods
+    )
   }
 
   sdm_methods <- sort(unique(tolower(sdm_methods)))
   valid_sdm_methods <- c(
-    "glm", "glmpoly", "gam", "glmnet", "mars", "gbm", "rf", "ranger",
-    "cart", "rpart", "maxent", "mlp", "svm", "svm2", "mda", "fda")
+    "glm",
+    "glmpoly",
+    "gam",
+    "glmnet",
+    "mars",
+    "gbm",
+    "rf",
+    "ranger",
+    "cart",
+    "rpart",
+    "maxent",
+    "mlp",
+    "svm",
+    "svm2",
+    "mda",
+    "fda"
+  )
   if (!all(sdm_methods %in% valid_sdm_methods)) {
     invalid_sdm_methods <- setdiff(sdm_methods, valid_sdm_methods)
     ecokit::stop_ctx(
       paste0(
         "One or more model methods in `sdm_methods` are invalid.\n",
-        "Invalid methods: ", toString(invalid_sdm_methods), "\n",
-        "Valid methods are: ", toString(valid_sdm_methods)),
-      sdm_methods = sdm_methods, invalid_sdm_methods = invalid_sdm_methods,
-      valid_sdm_methods = valid_sdm_methods, cat_timestamp = FALSE)
+        "Invalid methods: ",
+        toString(invalid_sdm_methods),
+        "\n",
+        "Valid methods are: ",
+        toString(valid_sdm_methods)
+      ),
+      sdm_methods = sdm_methods,
+      invalid_sdm_methods = invalid_sdm_methods,
+      valid_sdm_methods = valid_sdm_methods,
+      cat_timestamp = FALSE
+    )
   }
 
   sdm_packages <- tibble::tribble(
-    ~mod_method, ~packages,
-    "glm", NA_character_,
-    "glmpoly", NA_character_,
-    "gam", "mgcv",
-    "glmnet", "glmnet",
-    "mars", "earth",
-    "gbm", "gbm",
-    "rf", "randomForest",
-    "ranger", "ranger",
-    "cart", "tree",
-    "rpart", "rpart",
-    "maxent", c("dismo", "rJava"),
-    "mlp", "RSNNS",
+    ~mod_method,
+    ~packages,
+    "glm",
+    NA_character_,
+    "glmpoly",
+    NA_character_,
+    "gam",
+    "mgcv",
+    "glmnet",
+    "glmnet",
+    "mars",
+    "earth",
+    "gbm",
+    "gbm",
+    "rf",
+    "randomForest",
+    "ranger",
+    "ranger",
+    "cart",
+    "tree",
+    "rpart",
+    "rpart",
+    "maxent",
+    c("dismo", "rJava"),
+    "mlp",
+    "RSNNS",
     # "rbf", "RSNNS",
-    "svm", "kernlab",
-    "svm", "e1071",
-    "mda", "mda",
-    "fda", "mda") %>%
+    "svm",
+    "kernlab",
+    "svm",
+    "e1071",
+    "mda",
+    "mda",
+    "fda",
+    "mda"
+  ) %>%
     tidyr::unnest_longer("packages") %>%
     dplyr::filter(mod_method %in% sdm_methods, !is.na(packages))
   ecokit::check_packages(sdm_packages$packages)
@@ -906,31 +1158,43 @@ process_models <- function(
     sdm_settings <- list()
   }
 
-
   # # ********************************************************************** #
 
   ## `proj_extent` -----
 
-  if (is.null(proj_extent) ||
-      !(is.character(proj_extent) || is.list(proj_extent))) {
+  if (
+    is.null(proj_extent) ||
+      !(is.character(proj_extent) || is.list(proj_extent))
+  ) {
     ecokit::stop_ctx(
       paste0(
         "The `proj_extent` argument must be either a character string of ",
-        "length 1 or a list object of SpatExtent object(s)."),
-      proj_extent = proj_extent, class_proj_extent = class(proj_extent),
-      cat_timestamp = FALSE)
+        "length 1 or a list object of SpatExtent object(s)."
+      ),
+      proj_extent = proj_extent,
+      class_proj_extent = class(proj_extent),
+      cat_timestamp = FALSE
+    )
   }
 
   if (is.character(proj_extent)) {
     proj_extent <- tolower(proj_extent)
     valid_proj_extents <- c(
-      "modelling_area", "modeling_area", "global", "europe")
+      "modelling_area",
+      "modeling_area",
+      "global",
+      "europe"
+    )
     if (length(proj_extent) != 1L || !(proj_extent %in% valid_proj_extents)) {
       ecokit::stop_ctx(
         paste0(
           "Invalid `proj_extent` value. Valid options are: ",
-          toString(valid_proj_extents), "."),
-        proj_extent = proj_extent, cat_timestamp = FALSE)
+          toString(valid_proj_extents),
+          "."
+        ),
+        proj_extent = proj_extent,
+        cat_timestamp = FALSE
+      )
     }
     if (proj_extent == "modeling_area") {
       proj_extent <- "modelling_area"
@@ -941,10 +1205,12 @@ process_models <- function(
       ecokit::stop_ctx(
         paste0(
           "All elements in the `proj_extent` argument must ",
-          "be SpatExtent objects."),
+          "be SpatExtent objects."
+        ),
         proj_extent = proj_extent,
         class_proj_extent = purrr::map(proj_extent, class),
-        cat_timestamp = FALSE)
+        cat_timestamp = FALSE
+      )
     }
   }
 
@@ -957,13 +1223,17 @@ process_models <- function(
   if (is.null(vif_sample)) {
     vif_sample <- 5000L
   } else {
-    if (!is.numeric(vif_sample) || length(vif_sample) != 1L ||
-        vif_sample <= 0L) {
+    if (
+      !is.numeric(vif_sample) || length(vif_sample) != 1L || vif_sample <= 0L
+    ) {
       ecokit::stop_ctx(
         paste0(
           "The `onesdm_vif_sample` option must be a single positive numeric ",
-          "value."),
-        vif_sample = vif_sample, cat_timestamp = FALSE)
+          "value."
+        ),
+        vif_sample = vif_sample,
+        cat_timestamp = FALSE
+      )
     }
     vif_sample <- as.integer(vif_sample)
   }
@@ -976,43 +1246,75 @@ process_models <- function(
 
   ecokit::info_chunk(
     "Preparing species data",
-    line_char_rep = 65L, verbose = verbose, cat_date = FALSE)
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   exclude_extents <- ecokit::get_option_with_default(
-    "onesdm_exclude_extents", "OneSDM::prepare_species_data", "exclude_extents")
+    "onesdm_exclude_extents",
+    "OneSDM::prepare_species_data",
+    "exclude_extents"
+  )
   species_name <- ecokit::get_option_with_default(
-    "onesdm_species_name", "OneSDM::prepare_species_data", "species_name")
+    "onesdm_species_name",
+    "OneSDM::prepare_species_data",
+    "species_name"
+  )
   onesdm_outlier_dist_km <- ecokit::get_option_with_default(
-    "onesdm_outlier_dist_km", "OneSDM::prepare_species_data", "outlier_dist_km")
+    "onesdm_outlier_dist_km",
+    "OneSDM::prepare_species_data",
+    "outlier_dist_km"
+  )
   outlier_resolution <- ecokit::get_option_with_default(
-    "onesdm_outlier_resolution", "OneSDM::prepare_species_data",
-    "outlier_resolution")
+    "onesdm_outlier_resolution",
+    "OneSDM::prepare_species_data",
+    "outlier_resolution"
+  )
   outlier_n_cores <- ecokit::get_option_with_default(
-    "onesdm_outlier_n_cores", "OneSDM::prepare_species_data", "outlier_n_cores")
+    "onesdm_outlier_n_cores",
+    "OneSDM::prepare_species_data",
+    "outlier_n_cores"
+  )
   plot_distribution <- ecokit::get_option_with_default(
-    "onesdm_plot_distribution", "OneSDM::prepare_species_data",
-    "plot_distribution")
+    "onesdm_plot_distribution",
+    "OneSDM::prepare_species_data",
+    "plot_distribution"
+  )
 
   species_pa_file <- OneSDM::prepare_species_data(
-    easin_ids = easin_ids, gbif_ids = gbif_ids, coordinates = coordinates,
-    model_dir = model_dir, climate_dir = climate_dir, resolution = resolution,
-    verbose = verbose, exclude_extents = exclude_extents,
-    species_name = species_name, outlier_dist_km = onesdm_outlier_dist_km,
-    outlier_resolution = outlier_resolution, outlier_n_cores = outlier_n_cores,
-    plot_distribution = plot_distribution)
+    easin_ids = easin_ids,
+    gbif_ids = gbif_ids,
+    coordinates = coordinates,
+    model_dir = model_dir,
+    climate_dir = climate_dir,
+    resolution = resolution,
+    verbose = verbose,
+    exclude_extents = exclude_extents,
+    species_name = species_name,
+    outlier_dist_km = onesdm_outlier_dist_km,
+    outlier_resolution = outlier_resolution,
+    outlier_n_cores = outlier_n_cores,
+    plot_distribution = plot_distribution
+  )
 
   if (length(species_pa_file) != 1L || !nzchar(species_pa_file)) {
     ecokit::stop_ctx(
       "The output of `prepare_species_data` is invalid.",
-      species_pa_file = species_pa_file, cat_timestamp = FALSE)
+      species_pa_file = species_pa_file,
+      cat_timestamp = FALSE
+    )
   }
 
   if (!ecokit::check_tiff(species_pa_file, warning = FALSE)) {
     ecokit::stop_ctx(
       paste0(
         "The species presence-absence file does not exist or is not a valid",
-        "GeoTIFF file."),
-      species_pa_file = species_pa_file, cat_timestamp = FALSE)
+        "GeoTIFF file."
+      ),
+      species_pa_file = species_pa_file,
+      cat_timestamp = FALSE
+    )
   }
 
   species_pa_r <- terra::rast(species_pa_file) %>%
@@ -1033,20 +1335,29 @@ process_models <- function(
     ecokit::stop_ctx(
       paste0(
         "The number of presence grid cells (",
-        ecokit::format_number(n_pres_grids), ") ",
+        ecokit::format_number(n_pres_grids),
+        ") ",
         "is less than the minimum required (",
-        ecokit::format_number(min_pres_grids), "). ",
+        ecokit::format_number(min_pres_grids),
+        "). ",
         "Consider adjusting the exclusion extents (if used), or ",
-        "lowering the `min_pres_grids` parameter."),
-      n_pres_grids = n_pres_grids, min_pres_grids = min_pres_grids,
-      cat_timestamp = FALSE)
+        "lowering the `min_pres_grids` parameter."
+      ),
+      n_pres_grids = n_pres_grids,
+      min_pres_grids = min_pres_grids,
+      cat_timestamp = FALSE
+    )
   }
 
   ecokit::cat_time(
     paste0(
       "Number of presence grid cells: ",
-      ecokit::format_number(n_pres_grids)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      ecokit::format_number(n_pres_grids)
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -1056,33 +1367,42 @@ process_models <- function(
 
   ecokit::cat_time(
     "\nDefining study area and exclude pseudo-absences",
-    cat_timestamp = FALSE, verbose = verbose)
-
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   # Exclude pseudo-absences based on provided extents
   if (length(abs_exclude_ext) > 0L) {
-
     ecokit::cat_time(
       "Excluding pseudo-absences based on provided extents",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     for (ext in abs_exclude_ext) {
       ecokit::cat_time(
         paste0("Extent: ", crayon::blue(as.character(ext))),
-        cat_timestamp = FALSE, level = 1L, verbose = verbose)
+        cat_timestamp = FALSE,
+        level = 1L,
+        verbose = verbose
+      )
       species_pa_r <- terra::mask(species_pa_r, ext, updatevalue = 100L) %>%
         terra::classify(cbind(0L, NA)) %>%
         terra::mask(x = species_pa_r, mask = ., updatevalue = NA) %>%
         stats::setNames(names(species_pa_r))
     }
     rm(ext, envir = environment())
-
   } else {
     ecokit::cat_time(
       paste0(
         "No pseudo-absences were excluded based on provided extents as ",
-        "`abs_exclude_ext` is NULL or invalid."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "`abs_exclude_ext` is NULL or invalid."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   invisible(gc())
@@ -1092,14 +1412,22 @@ process_models <- function(
   # Exclude grid cells that are too far from presence locations ( >
   # pres_buffer km)
 
-  if (!is.null(pres_buffer) && is.numeric(pres_buffer) &&
-      length(pres_buffer) == 1L && pres_buffer > 0L) {
-
+  if (
+    !is.null(pres_buffer) &&
+      is.numeric(pres_buffer) &&
+      length(pres_buffer) == 1L &&
+      pres_buffer > 0L
+  ) {
     ecokit::cat_time(
       paste0(
-        "Excluding grid cells beyond ", ecokit::format_number(pres_buffer),
-        " km from presence locations"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "Excluding grid cells beyond ",
+        ecokit::format_number(pres_buffer),
+        " km from presence locations"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     species_pa_r <- terra::classify(species_pa_r, cbind(0L, NA)) %>%
       # Aggregate to coarser resolution to speed up distance calculation
@@ -1120,8 +1448,12 @@ process_models <- function(
     ecokit::cat_time(
       paste0(
         "No grid cells were excluded based on distance from presence ",
-        "locations as `pres_buffer` is NULL or non-positive."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "locations as `pres_buffer` is NULL or non-positive."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   # # |||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
@@ -1131,14 +1463,22 @@ process_models <- function(
   # pseudo-absences only beyond a certain distance from presences, which is
   # relevant for model types other than maxent.
 
-  if (!is.null(abs_buffer) && is.numeric(abs_buffer) &&
-      length(abs_buffer) == 1L && abs_buffer > 0L) {
-
+  if (
+    !is.null(abs_buffer) &&
+      is.numeric(abs_buffer) &&
+      length(abs_buffer) == 1L &&
+      abs_buffer > 0L
+  ) {
     ecokit::cat_time(
       paste0(
-        "Excluding pseudo-absences within ", ecokit::format_number(abs_buffer),
-        " km of presence locations"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "Excluding pseudo-absences within ",
+        ecokit::format_number(abs_buffer),
+        " km of presence locations"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     buffered_pres <- terra::classify(species_pa_r, cbind(0L, NA)) %>%
       terra::as.polygons(aggregate = TRUE) %>%
@@ -1147,18 +1487,23 @@ process_models <- function(
       stats::setNames(names(species_pa_r))
 
     species_pa_r <- terra::ifel(
-      species_pa_r == 1L, 1L,
-      terra::ifel(species_pa_r == 0L & is.na(buffered_pres), 0L, NA))
+      species_pa_r == 1L,
+      1L,
+      terra::ifel(species_pa_r == 0L & is.na(buffered_pres), 0L, NA)
+    )
 
     rm(buffered_pres, envir = environment())
     invisible(gc())
-
   } else {
     ecokit::cat_time(
       paste0(
         "No pseudo-absences were excluded based on distance from presence ",
-        "locations as `abs_buffer` is NULL or non-positive."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "locations as `abs_buffer` is NULL or non-positive."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
@@ -1169,12 +1514,19 @@ process_models <- function(
 
   ecokit::cat_time(
     "\nSaving species presence-non-presence raster",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   species_pa_r_file <- fs::path(
-    dir_models, paste0("species_pa_res_", resolution, ".tif"))
+    dir_models,
+    paste0("species_pa_res_", resolution, ".tif")
+  )
   terra::writeRaster(
-    species_pa_r, filename = species_pa_r_file,
-    overwrite = TRUE, gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES"))
+    species_pa_r,
+    filename = species_pa_r_file,
+    overwrite = TRUE,
+    gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES")
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -1183,12 +1535,17 @@ process_models <- function(
   # # ********************************************************************** #
 
   ecokit::cat_time(
-    "Plotting species distribution", cat_timestamp = FALSE, verbose = verbose)
+    "Plotting species distribution",
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   species_pa_4_plot <- species_pa_r %>%
     terra::aggregate(
       fact = round(0.3333 / (resolution / 111.32)),
-      fun = "max", na.rm = TRUE) %>%
+      fun = "max",
+      na.rm = TRUE
+    ) %>%
     terra::as.factor() %>%
     terra::trim()
   p_ext <- terra::ext(species_pa_4_plot)
@@ -1198,60 +1555,107 @@ process_models <- function(
   plot_height <- plot_width / (aspect_ratio * 0.975)
   world_outline <- sf::st_as_sf(rworldmap::getMap(resolution = "high"))
 
-  ecokit::quietly({
-    species_pa_plot <- ggplot2::ggplot() +
-      ggplot2::geom_sf(
-        data = world_outline, fill = "gray95", color = "black",
-        linewidth = 0.05, show.legend = FALSE) +
-      tidyterra::geom_spatraster(
-        data = species_pa_4_plot, maxcell = 25e4L, na.rm = TRUE,
-        mapping = ggplot2::aes(fill = ggplot2::after_stat(value))) +
-      ggplot2::scale_fill_manual(
-        values = c("0" = "grey70", "1" = "blue"), na.translate = FALSE,
-        labels = c("0" = "potential pseudo-absences", "1" = "presences"),
-        name = NULL, na.value = "transparent", drop = TRUE) +
-      ggtext::geom_richtext(
-        inherit.aes = FALSE, hjust = 0L, vjust = 1L, size = 3L,
-        data = tibble::tibble(
-          x = -Inf, y = Inf,
-          label = paste0(
-            "**Species presence-potential pseudo-absences**<br/>",
-            "(aggregated to 1/3 degree resolution for visualization)")), #nolint
-        mapping = ggplot2::aes(x = x, y = y, label = label),
-        fill = scales::alpha("lightblue", 0.4), label.color = NA) +
-      ggplot2::geom_sf(
-        data = world_outline, fill = "transparent", color = "black",
-        linewidth = 0.05, show.legend = FALSE) +
-      ggplot2::coord_sf(
-        xlim = p_ext[1L:2L], ylim = p_ext[3L:4L], expand = FALSE) +
-      ggplot2::theme(
-        text = ggplot2::element_text(size = 6L),
-        axis.title = ggplot2::element_blank(),
-        axis.ticks = ggplot2::element_blank(),
-        axis.text.x = ggplot2::element_text(
-          size = 5L, margin = ggplot2::margin(t = 0L, b = -0.5), vjust = 0L),
-        axis.text.y = ggplot2::element_text(
-          size = 5L, margin = ggplot2::margin(r = -0.25, l = -0.5), hjust = 0L),
-        panel.grid = ggplot2::element_line(linewidth = 0.1, color = "gray85"),
-        panel.background = ggplot2::element_rect(fill = "white"),
-        plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
-        plot.background = ggplot2::element_blank(),
-        legend.position = "bottom",
-        legend.key.size = ggplot2::unit(0.2, "cm"),
-        legend.margin = ggplot2::margin(t = -7L, b = -7L),
-        legend.text = ggplot2::element_text(size = 6L))
-  },
-  "resampled to")
+  ecokit::quietly(
+    {
+      species_pa_plot <- ggplot2::ggplot() +
+        ggplot2::geom_sf(
+          data = world_outline,
+          fill = "gray95",
+          color = "black",
+          linewidth = 0.05,
+          show.legend = FALSE
+        ) +
+        tidyterra::geom_spatraster(
+          data = species_pa_4_plot,
+          maxcell = 25e4L,
+          na.rm = TRUE,
+          mapping = ggplot2::aes(fill = ggplot2::after_stat(value))
+        ) +
+        ggplot2::scale_fill_manual(
+          values = c("0" = "grey70", "1" = "blue"),
+          na.translate = FALSE,
+          labels = c("0" = "potential pseudo-absences", "1" = "presences"),
+          name = NULL,
+          na.value = "transparent",
+          drop = TRUE
+        ) +
+        ggtext::geom_richtext(
+          inherit.aes = FALSE,
+          hjust = 0L,
+          vjust = 1L,
+          size = 3L,
+          data = tibble::tibble(
+            x = -Inf,
+            y = Inf,
+            label = paste0(
+              "**Species presence-potential pseudo-absences**<br/>",
+              "(aggregated to 1/3 degree resolution for visualization)"
+            )
+          ), #nolint
+          mapping = ggplot2::aes(x = x, y = y, label = label),
+          fill = scales::alpha("lightblue", 0.4),
+          label.color = NA
+        ) +
+        ggplot2::geom_sf(
+          data = world_outline,
+          fill = "transparent",
+          color = "black",
+          linewidth = 0.05,
+          show.legend = FALSE
+        ) +
+        ggplot2::coord_sf(
+          xlim = p_ext[1L:2L],
+          ylim = p_ext[3L:4L],
+          expand = FALSE
+        ) +
+        ggplot2::theme(
+          text = ggplot2::element_text(size = 6L),
+          axis.title = ggplot2::element_blank(),
+          axis.ticks = ggplot2::element_blank(),
+          axis.text.x = ggplot2::element_text(
+            size = 5L,
+            margin = ggplot2::margin(t = 0L, b = -0.5),
+            vjust = 0L
+          ),
+          axis.text.y = ggplot2::element_text(
+            size = 5L,
+            margin = ggplot2::margin(r = -0.25, l = -0.5),
+            hjust = 0L
+          ),
+          panel.grid = ggplot2::element_line(linewidth = 0.1, color = "gray85"),
+          panel.background = ggplot2::element_rect(fill = "white"),
+          plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
+          plot.background = ggplot2::element_blank(),
+          legend.position = "bottom",
+          legend.key.size = ggplot2::unit(0.2, "cm"),
+          legend.margin = ggplot2::margin(t = -7L, b = -7L),
+          legend.text = ggplot2::element_text(size = 6L)
+        )
+    },
+    "resampled to"
+  )
 
   ragg::agg_jpeg(
-    filename = file_plot, width = plot_width, height = plot_height,
-    res = 600L, quality = 100L, units = "cm")
+    filename = file_plot,
+    width = plot_width,
+    height = plot_height,
+    res = 600L,
+    quality = 100L,
+    units = "cm"
+  )
   print(species_pa_plot)
   grDevices::dev.off()
 
   rm(
-    species_pa_4_plot, p_ext, species_pa_plot, file_plot, plot_width,
-    aspect_ratio, plot_height, envir = environment())
+    species_pa_4_plot,
+    p_ext,
+    species_pa_plot,
+    file_plot,
+    plot_width,
+    aspect_ratio,
+    plot_height,
+    envir = environment()
+  )
   invisible(gc())
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
@@ -1261,36 +1665,50 @@ process_models <- function(
   # # ********************************************************************** #
 
   climate_preds <- OneSDM::get_climate_data(
-    climate_dir = climate_dir, resolution = resolution,
-    climate_scenario = "current", climate_model = "current", year = "1981_2010",
-    var_names = var_names, verbose = verbose)
+    climate_dir = climate_dir,
+    resolution = resolution,
+    climate_scenario = "current",
+    climate_model = "current",
+    year = "1981_2010",
+    var_names = var_names,
+    verbose = verbose
+  )
 
   if (!is.null(pft_id)) {
-
     lu_preds <- OneSDM::get_landuse_data(
-      climate_dir = climate_dir, resolution = resolution,
-      climate_scenario = "current", year = "1981_2010", pft_type = pft_type,
-      pft_id = pft_id, verbose = verbose)
-
+      climate_dir = climate_dir,
+      resolution = resolution,
+      climate_scenario = "current",
+      year = "1981_2010",
+      pft_type = pft_type,
+      pft_id = pft_id,
+      verbose = verbose
+    )
   } else {
-
     ecokit::cat_time(
       "No land use predictors will be used as `pft_id` is NULL.",
-      cat_timestamp = FALSE, verbose = verbose)
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
     lu_preds <- tibble::tibble()
-
   }
 
   ecokit::cat_sep(
-    sep_lines_before = 1L, sep_lines_after = 2L, verbose = verbose,
-    line_char_rep = 65L)
+    sep_lines_before = 1L,
+    sep_lines_after = 2L,
+    verbose = verbose,
+    line_char_rep = 65L
+  )
 
   ecokit::cat_time(
     "Combining and masking predictors to study area",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   model_predictors <- terra::rast(
-    c(climate_preds$out_file, lu_preds$out_file)) %>%
+    c(climate_preds$out_file, lu_preds$out_file)
+  ) %>%
     terra::mask(species_pa_r)
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
@@ -1301,28 +1719,38 @@ process_models <- function(
 
   ecokit::cat_time(
     "Processing sampling effort predictor",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   if (bias_group == "none") {
-
     bias_as_predictor <- FALSE
     bias_fix_value <- NA_real_
     ecokit::cat_time(
       "No sampling effort predictor will be used.",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
-
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   } else {
-
     bias_as_predictor <- TRUE
     ecokit::cat_time(
       paste0(
-        "Using sampling efforts for '", crayon::blue(bias_group),
-        "' group as predictor"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "Using sampling efforts for '",
+        crayon::blue(bias_group),
+        "' group as predictor"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     bias_r <- OneSDM::get_sampling_efforts(
-      bias_group = bias_group, resolution = resolution,
-      climate_dir = climate_dir, return_spatraster = TRUE) %>%
+      bias_group = bias_group,
+      resolution = resolution,
+      climate_dir = climate_dir,
+      return_spatraster = TRUE
+    ) %>%
       terra::mask(species_pa_r) %>%
       magrittr::add(1L) %>%
       log10() %>%
@@ -1332,12 +1760,18 @@ process_models <- function(
     bias_fix_value <- terra::global(
       x = bias_r,
       fun = function(x, ...) {
-        stats::quantile(x, probs = 0.9, na.rm = TRUE)})[[1L]]
+        stats::quantile(x, probs = 0.9, na.rm = TRUE)
+      }
+    )[[1L]]
     ecokit::cat_time(
       paste0(
         "90th percentile value of sampling effort predictor: ",
-        ecokit::format_number(bias_fix_value)),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        ecokit::format_number(bias_fix_value)
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     bias_fixed_r <- stats::setNames(bias_r, "bias_fixed")
     bias_fixed_r[bias_fixed_r <= bias_fixed_r] <- bias_fix_value
@@ -1350,8 +1784,11 @@ process_models <- function(
     # |||||||||||||||||||||||||||||||||||||||||||| #
 
     ecokit::cat_time(
-      "Plotting sampling effort predictor", cat_timestamp = FALSE,
-      verbose = verbose, level = 1L)
+      "Plotting sampling effort predictor",
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     bias_r_4_plot <- terra::trim(bias_r)
     p_ext <- terra::ext(bias_r_4_plot)
@@ -1360,62 +1797,112 @@ process_models <- function(
     aspect_ratio <- (p_ext[2L] - p_ext[1L]) / (p_ext[4L] - p_ext[3L])
     plot_height <- plot_width / (aspect_ratio * 0.97)
 
-    ecokit::quietly({
-      bias_plot <- ggplot2::ggplot() +
-        ggplot2::geom_sf(
-          data = world_outline, fill = "gray95", color = "black",
-          linewidth = 0.05, show.legend = FALSE) +
-        tidyterra::geom_spatraster(
-          data = bias_r_4_plot, maxcell = 25e4L, na.rm = TRUE) +
-        ggplot2::scale_fill_viridis_c(
-          option = "magma", na.value = "transparent", name = NULL) +
-        ggplot2::geom_sf(
-          data = world_outline, fill = "transparent", color = "black",
-          linewidth = 0.05, show.legend = FALSE) +
-        ggplot2::coord_sf(
-          xlim = p_ext[1L:2L], ylim = p_ext[3L:4L], expand = FALSE) +
-        ggtext::geom_richtext(
-          inherit.aes = FALSE, hjust = 0L, vjust = 1L, size = 3L,
-          data = tibble::tibble(
-            x = -Inf, y = Inf,
-            label = "Sampling efforts (log<sub>10</sub> scale)"),
-          mapping = ggplot2::aes(x = x, y = y, label = label),
-          fill = scales::alpha("lightblue", 0.4), label.color = NA) +
-        ggplot2::theme(
-          text = ggplot2::element_text(size = 6L),
-          axis.title = ggplot2::element_blank(),
-          axis.ticks = ggplot2::element_blank(),
-          axis.text.x = ggplot2::element_text(
-            size = 5L, margin = ggplot2::margin(t = 0L, b = -0.5), vjust = 0L),
-          axis.text.y = ggplot2::element_text(
-            size = 5L, margin = ggplot2::margin(r = -0.25, l = -0.5),
-            hjust = 0L),
-          panel.grid = ggplot2::element_line(linewidth = 0.1, color = "gray85"),
-          panel.background = ggplot2::element_rect(fill = "white"),
-          plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
-          plot.background = ggplot2::element_blank(),
-          legend.position = "bottom",
-          legend.key.width = ggplot2::unit(0.4, "cm"),
-          legend.key.height = ggplot2::unit(0.2, "cm"),
-          legend.key.spacing = ggplot2::unit(0.05, "cm"),
-          legend.margin = ggplot2::margin(t = -7L, b = -7L),
-          legend.text = ggplot2::element_text(size = 4L),
-          legend.title = ggtext::element_markdown(
-            size = 6L, margin = ggplot2::margin(r = 4L)))
-    },
-    "resampled to")
+    ecokit::quietly(
+      {
+        bias_plot <- ggplot2::ggplot() +
+          ggplot2::geom_sf(
+            data = world_outline,
+            fill = "gray95",
+            color = "black",
+            linewidth = 0.05,
+            show.legend = FALSE
+          ) +
+          tidyterra::geom_spatraster(
+            data = bias_r_4_plot,
+            maxcell = 25e4L,
+            na.rm = TRUE
+          ) +
+          ggplot2::scale_fill_viridis_c(
+            option = "magma",
+            na.value = "transparent",
+            name = NULL
+          ) +
+          ggplot2::geom_sf(
+            data = world_outline,
+            fill = "transparent",
+            color = "black",
+            linewidth = 0.05,
+            show.legend = FALSE
+          ) +
+          ggplot2::coord_sf(
+            xlim = p_ext[1L:2L],
+            ylim = p_ext[3L:4L],
+            expand = FALSE
+          ) +
+          ggtext::geom_richtext(
+            inherit.aes = FALSE,
+            hjust = 0L,
+            vjust = 1L,
+            size = 3L,
+            data = tibble::tibble(
+              x = -Inf,
+              y = Inf,
+              label = "Sampling efforts (log<sub>10</sub> scale)"
+            ),
+            mapping = ggplot2::aes(x = x, y = y, label = label),
+            fill = scales::alpha("lightblue", 0.4),
+            label.color = NA
+          ) +
+          ggplot2::theme(
+            text = ggplot2::element_text(size = 6L),
+            axis.title = ggplot2::element_blank(),
+            axis.ticks = ggplot2::element_blank(),
+            axis.text.x = ggplot2::element_text(
+              size = 5L,
+              margin = ggplot2::margin(t = 0L, b = -0.5),
+              vjust = 0L
+            ),
+            axis.text.y = ggplot2::element_text(
+              size = 5L,
+              margin = ggplot2::margin(r = -0.25, l = -0.5),
+              hjust = 0L
+            ),
+            panel.grid = ggplot2::element_line(
+              linewidth = 0.1,
+              color = "gray85"
+            ),
+            panel.background = ggplot2::element_rect(fill = "white"),
+            plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
+            plot.background = ggplot2::element_blank(),
+            legend.position = "bottom",
+            legend.key.width = ggplot2::unit(0.4, "cm"),
+            legend.key.height = ggplot2::unit(0.2, "cm"),
+            legend.key.spacing = ggplot2::unit(0.05, "cm"),
+            legend.margin = ggplot2::margin(t = -7L, b = -7L),
+            legend.text = ggplot2::element_text(size = 4L),
+            legend.title = ggtext::element_markdown(
+              size = 6L,
+              margin = ggplot2::margin(r = 4L)
+            )
+          )
+      },
+      "resampled to"
+    )
 
     ragg::agg_jpeg(
-      filename = file_plot, width = plot_width, height = plot_height,
-      res = 600L, quality = 100L, units = "cm")
+      filename = file_plot,
+      width = plot_width,
+      height = plot_height,
+      res = 600L,
+      quality = 100L,
+      units = "cm"
+    )
     print(bias_plot)
     grDevices::dev.off()
 
     rm(
-      bias_r_4_plot, p_ext, bias_plot, file_plot, plot_width,
-      bias_fixed_r, bias_r, aspect_ratio, plot_height, envir = environment())
+      bias_r_4_plot,
+      p_ext,
+      bias_plot,
+      file_plot,
+      plot_width,
+      bias_fixed_r,
+      bias_r,
+      aspect_ratio,
+      plot_height,
+      envir = environment()
+    )
     invisible(gc())
-
   }
 
   # |||||||||||||||||||||||||||||||||||||||||||| #
@@ -1423,13 +1910,20 @@ process_models <- function(
   # |||||||||||||||||||||||||||||||||||||||||||| #
 
   ecokit::cat_time(
-    "Saving masked predictors", cat_timestamp = FALSE, verbose = verbose)
+    "Saving masked predictors",
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   model_predictors_f <- fs::path(
-    dir_model_data, paste0("model_predictors_res_", resolution, ".RData"))
+    dir_model_data,
+    paste0("model_predictors_res_", resolution, ".RData")
+  )
   model_predictors <- terra::toMemory(model_predictors)
   ecokit::save_as(
-    object = terra::wrap(model_predictors), object_name = "model_predictors",
-    out_path = model_predictors_f)
+    object = terra::wrap(model_predictors),
+    object_name = "model_predictors",
+    out_path = model_predictors_f
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -1438,19 +1932,26 @@ process_models <- function(
   # # ********************************************************************** #
 
   vif_keep <- ecokit::get_option_with_default(
-    "onesdm_vif_keep", "usdm::vifstep", "keep")
+    "onesdm_vif_keep",
+    "usdm::vifstep",
+    "keep"
+  )
 
   # check that all values in `vif_keep` overlaps with predictors
-  vif_keep_null <- is.null(vif_keep) || length(vif_keep) == 0L ||
+  vif_keep_null <- is.null(vif_keep) ||
+    length(vif_keep) == 0L ||
     all(nzchar(vif_keep))
 
   if (!vif_keep_null && (!all(vif_keep %in% names(model_predictors)))) {
     ecokit::stop_ctx(
       paste0(
         "The `vif_keep` option contains variable names that are not in the ",
-        "predictor set"),
-      vif_keep = vif_keep, predictor_names = names(model_predictors),
-      cat_timestamp = FALSE)
+        "predictor set"
+      ),
+      vif_keep = vif_keep,
+      predictor_names = names(model_predictors),
+      cat_timestamp = FALSE
+    )
   }
 
   if (bias_group != "none") {
@@ -1458,21 +1959,34 @@ process_models <- function(
   }
 
   ecokit::cat_time(
-    "VIF-based predictor selection", cat_timestamp = FALSE, verbose = verbose)
+    "VIF-based predictor selection",
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   ecokit::cat_time(
     paste0("threshold = ", ecokit::format_number(vif_th)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   if (bias_as_predictor) {
     model_predictors_4vif <- terra::subset(
-      x = model_predictors, subset = "bias_fixed", negate = TRUE)
+      x = model_predictors,
+      subset = "bias_fixed",
+      negate = TRUE
+    )
   } else {
     model_predictors_4vif <- model_predictors
   }
 
   vif_results <- usdm::vifstep(
-    x = model_predictors_4vif, th = vif_th, keep = vif_keep,
-    size = vif_sample, method = "pearson")
+    x = model_predictors_4vif,
+    th = vif_th,
+    keep = vif_keep,
+    size = vif_sample,
+    method = "pearson"
+  )
 
   vif_file <- fs::path(dir_models, "vif_results.RData")
   save(vif_results, file = vif_file)
@@ -1482,23 +1996,30 @@ process_models <- function(
   invisible(gc())
 
   if (length(excluded_vars) > 0L) {
-
     ecokit::cat_time(
       paste0(
         "The following predictor variables were excluded based on VIF > ",
         ecokit::format_number(vif_th),
-        ": ", crayon::blue(toString(excluded_vars))),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        ": ",
+        crayon::blue(toString(excluded_vars))
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     model_predictors <- terra::subset(
-      x = model_predictors, subset = excluded_vars, negate = TRUE)
-
+      x = model_predictors,
+      subset = excluded_vars,
+      negate = TRUE
+    )
   } else {
-
     ecokit::cat_time(
       "No predictors were excluded based on VIF.",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
-
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   predictor_names <- names(model_predictors) %>%
@@ -1508,8 +2029,12 @@ process_models <- function(
   ecokit::cat_time(
     paste0(
       "Final set of predictor variables: ",
-      crayon::blue(toString(predictor_names))),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      crayon::blue(toString(predictor_names))
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   climate_predictor_names <- setdiff(climate_preds$var_name, excluded_vars)
 
@@ -1517,7 +2042,9 @@ process_models <- function(
     lu_predictor_names <- NA_character_
   } else {
     lu_predictor_names <- setdiff(
-      fs::path_ext_remove(basename(lu_preds$out_file)), excluded_vars)
+      fs::path_ext_remove(basename(lu_preds$out_file)),
+      excluded_vars
+    )
   }
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
@@ -1527,91 +2054,130 @@ process_models <- function(
   # # ********************************************************************** #
 
   ecokit::info_chunk(
-    "Future predictors", line_char_rep = 65L, verbose = verbose,
-    cat_date = FALSE)
+    "Future predictors",
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   if (make_future_predictions) {
-
     ecokit::cat_time(
-      "future climate predictors", cat_timestamp = FALSE, verbose = verbose)
+      "future climate predictors",
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
 
     climate_future <- tidyr::expand_grid(
       climate_scenario = climate_scenario,
       climate_model = climate_model,
-      climate_year = climate_year)
+      climate_year = climate_year
+    )
 
     ecokit::cat_time(
       paste0(
         "Total climate scenario combinations to process: ",
-        nrow(climate_future)),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        nrow(climate_future)
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     climate_future <- climate_future %>%
       dplyr::mutate(
         down_clim = purrr::pmap(
           .l = list(climate_scenario, climate_model, climate_year),
           .f = function(climate_scenario, climate_model, climate_year) {
-
             ecokit::cat_time(
               paste0(
-                "scenario: ", crayon::blue(climate_scenario),
-                "; model: ", crayon::blue(climate_model),
-                "; year: ", crayon::blue(climate_year)),
-              cat_timestamp = FALSE, verbose = verbose, level = 1L)
+                "scenario: ",
+                crayon::blue(climate_scenario),
+                "; model: ",
+                crayon::blue(climate_model),
+                "; year: ",
+                crayon::blue(climate_year)
+              ),
+              cat_timestamp = FALSE,
+              verbose = verbose,
+              level = 1L
+            )
 
             OneSDM::get_climate_data(
-              climate_dir = climate_dir, resolution = resolution,
+              climate_dir = climate_dir,
+              resolution = resolution,
               climate_scenario = climate_scenario,
-              climate_model = climate_model, year = climate_year,
+              climate_model = climate_model,
+              year = climate_year,
               var_names = climate_predictor_names,
-              verbose = FALSE, sleep_time = 5L)
+              verbose = FALSE,
+              sleep_time = 5L
+            )
           }
-        )) %>%
+        )
+      ) %>%
       dplyr::pull(down_clim) %>%
       dplyr::bind_rows()
 
-
     if (!is.null(pft_id) && !all(is.na(lu_predictor_names))) {
-
       ecokit::cat_time(
-        "Future land use predictors", cat_timestamp = FALSE, verbose = verbose)
+        "Future land use predictors",
+        cat_timestamp = FALSE,
+        verbose = verbose
+      )
 
       lu_future <- tidyr::expand_grid(
         climate_scenario = climate_scenario,
-        climate_year = climate_year)
+        climate_year = climate_year
+      )
 
       ecokit::cat_time(
         paste0(
-          "Total land use scenario combinations to process: ", nrow(lu_future)),
-        cat_timestamp = FALSE, verbose = verbose, level = 1L)
+          "Total land use scenario combinations to process: ",
+          nrow(lu_future)
+        ),
+        cat_timestamp = FALSE,
+        verbose = verbose,
+        level = 1L
+      )
 
       lu_future <- lu_future %>%
         dplyr::mutate(
           down_lu = purrr::map2(
-            .x = climate_scenario, .y = climate_year,
+            .x = climate_scenario,
+            .y = climate_year,
             .f = ~ {
-
               ecokit::cat_time(
                 paste0(
-                  "scenario: ", crayon::blue(.x), "; year: ", crayon::blue(.y)),
-                cat_timestamp = FALSE, verbose = verbose, level = 1L)
+                  "scenario: ",
+                  crayon::blue(.x),
+                  "; year: ",
+                  crayon::blue(.y)
+                ),
+                cat_timestamp = FALSE,
+                verbose = verbose,
+                level = 1L
+              )
 
               OneSDM::get_landuse_data(
-                climate_dir = climate_dir, resolution = resolution,
-                climate_scenario = .x, year = .y,
+                climate_dir = climate_dir,
+                resolution = resolution,
+                climate_scenario = .x,
+                year = .y,
                 pft_type = pft_type,
                 pft_id = as.integer(
-                  stringr::str_extract(lu_predictor_names, "[0-9]+")),
-                verbose = FALSE, sleep_time = 5L)
+                  stringr::str_extract(lu_predictor_names, "[0-9]+")
+                ),
+                verbose = FALSE,
+                sleep_time = 5L
+              )
             }
-          )) %>%
+          )
+        ) %>%
         dplyr::pull(down_lu) %>%
         dplyr::bind_rows()
     }
-
   } else {
     climate_future <- lu_future <- tibble::tibble()
-
   }
 
   invisible(gc())
@@ -1623,8 +2189,11 @@ process_models <- function(
   # # ********************************************************************** #
 
   ecokit::info_chunk(
-    "spatial block cross-validation", line_char_rep = 65L, verbose = verbose,
-    cat_date = FALSE)
+    "spatial block cross-validation",
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   # |||||||||||||||||||||||||||||||||||||||||||| #
   # Check if `cv_block_size` is appropriate for the filtered species data
@@ -1632,7 +2201,9 @@ process_models <- function(
 
   ecokit::cat_time(
     "Checking spatial cross-validation block size",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   # resolution in degrees
   resol <- terra::res(species_pa_r)[[1L]]
@@ -1652,20 +2223,30 @@ process_models <- function(
   # If current `cv_block_size` cannot provide enough folds, reduce block size
   # appropriately
   if (potential_blocks < cv_folds) {
-
     ecokit::cat_time(
       paste0(
-        "`cv_block_size` (", ecokit::format_number(cv_block_size),
-        " km) is large to allow ", ecokit::format_number(cv_folds),
-        " spatial folds"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "`cv_block_size` (",
+        ecokit::format_number(cv_block_size),
+        " km) is large to allow ",
+        ecokit::format_number(cv_folds),
+        " spatial folds"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     ecokit::cat_time(
       paste0(
         "Occupied extent (excluding NA rows and columns): ",
         ecokit::format_number(round(ext_w, 1L)),
-        " [width] \u00D7 ", ecokit::format_number(round(ext_h, 1L)),
-        " [height] km."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        " [width] \u00D7 ",
+        ecokit::format_number(round(ext_h, 1L)),
+        " [height] km."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     # Compute block size so that area is evenly split among folds
     cv_block_size <- sqrt((ext_w * ext_h) / cv_folds)
@@ -1677,10 +2258,16 @@ process_models <- function(
 
     ecokit::cat_time(
       paste0(
-        "`cv_block_size` is set to ", ecokit::format_number(cv_block_size),
-        " km to accommodate ", ecokit::format_number(cv_folds),
-        " spatial folds."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "`cv_block_size` is set to ",
+        ecokit::format_number(cv_block_size),
+        " km to accommodate ",
+        ecokit::format_number(cv_folds),
+        " spatial folds."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   # Further check if enough spatial blocks can be created with chosen block
@@ -1693,7 +2280,11 @@ process_models <- function(
 
   # Aggregate raster to spatial blocks according to aggregation factor
   species_blocks <- terra::aggregate(
-    x = species_pa_r, fact = agg_factor, fun = "sum", na.rm = TRUE)
+    x = species_pa_r,
+    fact = agg_factor,
+    fun = "sum",
+    na.rm = TRUE
+  )
 
   # Count how many aggregated blocks have data
   n_agg_cells <- terra::global(x = species_blocks, fun = "notNA")[[1L]] %>%
@@ -1702,20 +2293,30 @@ process_models <- function(
   # If not enough spatial blocks remain after aggregating, recompute aggregation
   # factor and block size to allow required number of folds
   if (n_agg_cells < cv_folds) {
-
     ecokit::cat_time(
       paste0(
-        "`cv_block_size` (", ecokit::format_number(cv_block_size),
-        " km) is large to allow ", ecokit::format_number(cv_folds),
-        " spatial folds"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "`cv_block_size` (",
+        ecokit::format_number(cv_block_size),
+        " km) is large to allow ",
+        ecokit::format_number(cv_folds),
+        " spatial folds"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     ecokit::cat_time(
       paste0(
         "Occupied extent (excluding NA rows and columns): ",
         ecokit::format_number(round(ext_w, 1L)),
-        " [width] \u00D7 ", ecokit::format_number(round(ext_h, 1L)),
-        " [height] km."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        " [width] \u00D7 ",
+        ecokit::format_number(round(ext_h, 1L)),
+        " [height] km."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     # Use geometric means to set aggregation so that blocks = cv_folds
     agg_factor <- ceiling(sqrt((ext_w * ext_h) / (cv_folds * resol_km^2L)))
@@ -1725,10 +2326,16 @@ process_models <- function(
 
     ecokit::cat_time(
       paste0(
-        "`cv_block_size` is set to ", ecokit::format_number(cv_block_size),
-        " km to accommodate ", ecokit::format_number(cv_folds),
-        " spatial folds."),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "`cv_block_size` is set to ",
+        ecokit::format_number(cv_block_size),
+        " km to accommodate ",
+        ecokit::format_number(cv_folds),
+        " spatial folds."
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
 
   # |||||||||||||||||||||||||||||||||||||||||||| #
@@ -1736,30 +2343,46 @@ process_models <- function(
   # |||||||||||||||||||||||||||||||||||||||||||| #
 
   if (cv_random) {
-
     ecokit::cat_time(
       "Creating blocks using random blocks",
-      cat_timestamp = FALSE, verbose = verbose)
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
 
     # aggregate species_pa_r to larger blocks, calculating sum of presences
     agg_factor <- ceiling(cv_block_size / (resol_km))
     ecokit::cat_time(
       paste0(
         "Aggregating presence-non-presence raster to blocks of ~",
-        ecokit::format_number(cv_block_size), " km"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        ecokit::format_number(cv_block_size),
+        " km"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     ecokit::cat_time(
       paste0("Aggregation factor: ", ecokit::format_number(agg_factor)),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     # convert aggregated blocks to polygons and assign cv folds. Folds are
     # assigned randomly but maintaining balance of presences across folds
     ecokit::cat_time(
       "Assigning CV folds to spatial blocks",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     species_blocks <- terra::aggregate(
-      x = species_pa_r, fact = agg_factor, fun = "sum", na.rm = TRUE) %>%
+      x = species_pa_r,
+      fact = agg_factor,
+      fun = "sum",
+      na.rm = TRUE
+    ) %>%
       terra::as.polygons(aggregate = FALSE) %>%
       sf::st_as_sf() %>%
       dplyr::arrange(dplyr::desc(species)) %>%
@@ -1778,18 +2401,21 @@ process_models <- function(
       stats::setNames("cv")
 
     species_block_cv_file <- NA_character_
-
   } else {
-
     ecokit::cat_time(
       "Creating blocks using `blockCV` package",
-      cat_timestamp = FALSE, verbose = verbose)
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
 
     ecokit::check_packages("blockCV")
 
     ecokit::cat_time(
       "Converting presence-non-presence raster to points",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     species_pa_sf <- terra::as.points(species_pa_r) %>%
       sf::st_as_sf() %>%
       stats::setNames(c("species", "geometry"))
@@ -1798,32 +2424,56 @@ process_models <- function(
       paste0(
         "Creating blocks using `blockCV` package.",
         "\n  >>>  This could take a while, depending on the size ",
-        "of the study area"),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "of the study area"
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     species_blocks <- blockCV::cv_spatial(
-      x = species_pa_sf, column = "species", r = species_pa_r, hexagon = FALSE,
-      k = cv_folds, size = cv_block_size * 1000L, plot = FALSE,
-      progress = verbose, report = verbose)
+      x = species_pa_sf,
+      column = "species",
+      r = species_pa_r,
+      hexagon = FALSE,
+      k = cv_folds,
+      size = cv_block_size * 1000L,
+      plot = FALSE,
+      progress = verbose,
+      report = verbose
+    )
 
     species_block_cv_file <- fs::path(
-      dir_models, paste0("species_cv_blockCV_", resolution, ".RData"))
+      dir_models,
+      paste0("species_cv_blockCV_", resolution, ".RData")
+    )
     ecokit::cat_time(
       paste0(
         "Save output of `blockCV` blocks to: ",
-        crayon::blue(species_block_cv_file)),
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        crayon::blue(species_block_cv_file)
+      ),
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     ecokit::save_as(
-      object = species_blocks, object_name = "species_blocks",
-      out_path = species_block_cv_file)
+      object = species_blocks,
+      object_name = "species_blocks",
+      out_path = species_block_cv_file
+    )
 
     # Extract raster of spatial blocks
     ecokit::cat_time(
       "Extracting blocks raster from `blockCV` output",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     species_blocks <- dplyr::select(
-      species_blocks$blocks, tidyselect::all_of("folds")) %>%
+      species_blocks$blocks,
+      tidyselect::all_of("folds")
+    ) %>%
       terra::vect() %>%
       terra::rasterize(y = species_pa_r, field = "folds", background = NA) %>%
       terra::mask(species_pa_r, progress = FALSE) %>%
@@ -1832,7 +2482,6 @@ process_models <- function(
 
     rm(species_pa_sf, envir = environment())
     invisible(gc())
-
   }
 
   # |||||||||||||||||||||||||||||||||||||||||||| #
@@ -1841,7 +2490,9 @@ process_models <- function(
 
   ecokit::cat_time(
     "Plotting cross-validation blocks",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   cv_r_4_plot <- terra::as.factor(terra::trim(species_blocks))
   p_ext <- terra::ext(cv_r_4_plot)
@@ -1855,66 +2506,131 @@ process_models <- function(
     terra::as.points() %>%
     sf::st_as_sf()
 
-  ecokit::quietly({
-    cv_plot <- ggplot2::ggplot() +
-      ggplot2::geom_sf(
-        data = world_outline, fill = "gray95", color = "black",
-        linewidth = 0.05, show.legend = FALSE) +
-      tidyterra::geom_spatraster(
-        data = cv_r_4_plot, maxcell = 25e4L, na.rm = TRUE,
-        mapping = ggplot2::aes(fill = ggplot2::after_stat(value))) +
-      ggplot2::scale_fill_discrete(
-        na.value = "transparent", name = NULL, na.translate = FALSE) +
-      ggplot2::geom_sf(
-        data = species_pa_4_plot, fill = "gray97", color = "black",
-        size = 0.125, shape = 19L, linewidth = 0.05, show.legend = FALSE) +
-      ggplot2::geom_sf(
-        data = world_outline, fill = "transparent", color = "black",
-        linewidth = 0.05, show.legend = FALSE) +
-      ggplot2::coord_sf(
-        xlim = p_ext[1L:2L], ylim = p_ext[3L:4L], expand = FALSE) +
-      ggtext::geom_richtext(
-        inherit.aes = FALSE, hjust = 0L, vjust = 1L, size = 3L,
-        data = tibble::tibble(
-          x = -Inf, y = Inf, label = "Cross-validation folds"),
-        mapping = ggplot2::aes(x = x, y = y, label = label),
-        fill = scales::alpha("lightblue", 0.4), label.color = NA) +
-      ggplot2::theme(
-        text = ggplot2::element_text(size = 6L),
-        axis.title = ggplot2::element_blank(),
-        axis.ticks = ggplot2::element_blank(),
-        axis.text.x = ggplot2::element_text(
-          size = 5L, margin = ggplot2::margin(t = 0L, b = -0.5), vjust = 0L),
-        axis.text.y = ggplot2::element_text(
-          size = 5L, margin = ggplot2::margin(r = -0.25, l = -0.5), hjust = 0L),
-        panel.grid = ggplot2::element_line(linewidth = 0.1, color = "gray85"),
-        panel.background = ggplot2::element_rect(fill = "white"),
-        plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
-        plot.background = ggplot2::element_blank(),
-        legend.position = "bottom",
-        legend.key.size = ggplot2::unit(0.35, "cm"),
-        legend.key.spacing = ggplot2::unit(0.05, "cm"),
-        legend.margin = ggplot2::margin(t = -7L, b = -7L),
-        legend.text = ggplot2::element_text(size = 6L),
-        legend.title = ggtext::element_markdown(
-          size = 6L, margin = ggplot2::margin(r = 4L)))
-  },
-  "resampled to")
+  ecokit::quietly(
+    {
+      cv_plot <- ggplot2::ggplot() +
+        ggplot2::geom_sf(
+          data = world_outline,
+          fill = "gray95",
+          color = "black",
+          linewidth = 0.05,
+          show.legend = FALSE
+        ) +
+        tidyterra::geom_spatraster(
+          data = cv_r_4_plot,
+          maxcell = 25e4L,
+          na.rm = TRUE,
+          mapping = ggplot2::aes(fill = ggplot2::after_stat(value))
+        ) +
+        ggplot2::scale_fill_discrete(
+          na.value = "transparent",
+          name = NULL,
+          na.translate = FALSE
+        ) +
+        ggplot2::geom_sf(
+          data = species_pa_4_plot,
+          fill = "gray97",
+          color = "black",
+          size = 0.125,
+          shape = 19L,
+          linewidth = 0.05,
+          show.legend = FALSE
+        ) +
+        ggplot2::geom_sf(
+          data = world_outline,
+          fill = "transparent",
+          color = "black",
+          linewidth = 0.05,
+          show.legend = FALSE
+        ) +
+        ggplot2::coord_sf(
+          xlim = p_ext[1L:2L],
+          ylim = p_ext[3L:4L],
+          expand = FALSE
+        ) +
+        ggtext::geom_richtext(
+          inherit.aes = FALSE,
+          hjust = 0L,
+          vjust = 1L,
+          size = 3L,
+          data = tibble::tibble(
+            x = -Inf,
+            y = Inf,
+            label = "Cross-validation folds"
+          ),
+          mapping = ggplot2::aes(x = x, y = y, label = label),
+          fill = scales::alpha("lightblue", 0.4),
+          label.color = NA
+        ) +
+        ggplot2::theme(
+          text = ggplot2::element_text(size = 6L),
+          axis.title = ggplot2::element_blank(),
+          axis.ticks = ggplot2::element_blank(),
+          axis.text.x = ggplot2::element_text(
+            size = 5L,
+            margin = ggplot2::margin(t = 0L, b = -0.5),
+            vjust = 0L
+          ),
+          axis.text.y = ggplot2::element_text(
+            size = 5L,
+            margin = ggplot2::margin(r = -0.25, l = -0.5),
+            hjust = 0L
+          ),
+          panel.grid = ggplot2::element_line(linewidth = 0.1, color = "gray85"),
+          panel.background = ggplot2::element_rect(fill = "white"),
+          plot.margin = grid::unit(c(-2L, 1L, 1L, 1L), "mm"),
+          plot.background = ggplot2::element_blank(),
+          legend.position = "bottom",
+          legend.key.size = ggplot2::unit(0.35, "cm"),
+          legend.key.spacing = ggplot2::unit(0.05, "cm"),
+          legend.margin = ggplot2::margin(t = -7L, b = -7L),
+          legend.text = ggplot2::element_text(size = 6L),
+          legend.title = ggtext::element_markdown(
+            size = 6L,
+            margin = ggplot2::margin(r = 4L)
+          )
+        )
+    },
+    "resampled to"
+  )
 
   ecokit::cat_time(
     paste0("Saving cross-validation blocks plot to: ", crayon::blue(file_plot)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   ragg::agg_jpeg(
-    filename = file_plot, width = plot_width, height = plot_height,
-    res = 600L, quality = 100L, units = "cm")
+    filename = file_plot,
+    width = plot_width,
+    height = plot_height,
+    res = 600L,
+    quality = 100L,
+    units = "cm"
+  )
   print(cv_plot)
   grDevices::dev.off()
 
   rm(
-    cv_r_4_plot, p_ext, cv_plot, file_plot, plot_width, species_pa_4_plot,
-    ext_dim, ext_w, ext_h, n_blocks_x, n_blocks_y, n_agg_cells, resol, resol_km,
-    aspect_ratio, plot_height, envir = environment())
+    cv_r_4_plot,
+    p_ext,
+    cv_plot,
+    file_plot,
+    plot_width,
+    species_pa_4_plot,
+    ext_dim,
+    ext_w,
+    ext_h,
+    n_blocks_x,
+    n_blocks_y,
+    n_agg_cells,
+    resol,
+    resol_km,
+    aspect_ratio,
+    plot_height,
+    envir = environment()
+  )
   invisible(gc())
 
   # |||||||||||||||||||||||||||||||||||||||||||| #
@@ -1922,15 +2638,23 @@ process_models <- function(
   # |||||||||||||||||||||||||||||||||||||||||||| #
 
   species_blocks_file <- fs::path(
-    dir_models, paste0("species_cv_blocks_", resolution, ".tif"))
+    dir_models,
+    paste0("species_cv_blocks_", resolution, ".tif")
+  )
   ecokit::cat_time(
     paste0(
       "Save spatial blocks to GeoTIFF file: ",
-      crayon::blue(species_blocks_file)),
-    cat_timestamp = FALSE, verbose = verbose)
+      crayon::blue(species_blocks_file)
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   terra::writeRaster(
-    species_blocks, filename = species_blocks_file,
-    overwrite = TRUE, gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES"))
+    species_blocks,
+    filename = species_blocks_file,
+    overwrite = TRUE,
+    gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES")
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -1940,30 +2664,46 @@ process_models <- function(
 
   ecokit::info_chunk(
     "Preparing modelling data",
-    line_char_rep = 65L, verbose = verbose, cat_date = FALSE)
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   ecokit::cat_time(
     "Extracting modelling data from rasters",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   model_data_r <- c(species_pa_r, model_predictors, species_blocks) %>%
     terra::toMemory()
   model_data <- as.data.frame(model_data_r, xy = TRUE, na.rm = TRUE) %>%
     tibble::tibble()
   model_data_file <- fs::path(
-    dir_model_data, paste0("model_data_res_", resolution, ".RData"))
+    dir_model_data,
+    paste0("model_data_res_", resolution, ".RData")
+  )
   ecokit::save_as(
-    object = model_data, object_name = "model_data", out_path = model_data_file)
+    object = model_data,
+    object_name = "model_data",
+    out_path = model_data_file
+  )
 
   # save model_data_r raster as wrapped terra SpatRaster, and load as needed to
   # free up memory
   model_data_r_file <- fs::path(dir_model_data, "model_data_r.RData")
   ecokit::save_as(
-    object = terra::wrap(model_data_r), object_name = "model_data_r",
-    out_path = model_data_r_file)
+    object = terra::wrap(model_data_r),
+    object_name = "model_data_r",
+    out_path = model_data_r_file
+  )
   rm(
-    species_pa_r, model_data_r, species_blocks, model_predictors,
-    envir = environment())
+    species_pa_r,
+    model_data_r,
+    species_blocks,
+    model_predictors,
+    envir = environment()
+  )
   invisible(gc())
 
   if (model_n_reps >= 1L) {
@@ -1971,28 +2711,44 @@ process_models <- function(
       dplyr::select(tidyselect::all_of(c("species", "cv"))) %>%
       dplyr::group_by(cv) %>%
       dplyr::summarise(
-        test_pres = sum(species == 1L), test_abs = sum(species == 0L)) %>%
+        test_pres = sum(species == 1L),
+        test_abs = sum(species == 0L)
+      ) %>%
       dplyr::mutate(
         training_pres = sum(test_pres) - test_pres,
         training_abs = sum(test_abs) - test_abs,
         n_pseudo_abs = pmin(training_pres * abs_ratio, training_abs),
         n_reps = ifelse(
-          n_pseudo_abs >= (0.80 * training_abs), 1L, model_n_reps))
+          n_pseudo_abs >= (0.80 * training_abs),
+          1L,
+          model_n_reps
+        )
+      )
 
     if (all(pseudo_abs_check$n_reps == model_n_reps)) {
       ecokit::cat_time(
         paste0(
-          "Sampling pseudo-absences with ", ecokit::format_number(model_n_reps),
-          " model repetitions"),
-        cat_timestamp = FALSE, verbose = verbose, level = 1L)
+          "Sampling pseudo-absences with ",
+          ecokit::format_number(model_n_reps),
+          " model repetitions"
+        ),
+        cat_timestamp = FALSE,
+        verbose = verbose,
+        level = 1L
+      )
     } else {
       ecokit::cat_time(
         paste0(
           "Adjusting number of model fitting repetitions to ",
-          ecokit::format_number(1L), ", as the number of\n  >>>  potential ",
+          ecokit::format_number(1L),
+          ", as the number of\n  >>>  potential ",
           "pseudo-absences for some cross-validation folds is limited,",
-          "\n  >>>  exceeding 80% of available absences."),
-        cat_timestamp = FALSE, verbose = verbose, level = 1L)
+          "\n  >>>  exceeding 80% of available absences."
+        ),
+        cat_timestamp = FALSE,
+        verbose = verbose,
+        level = 1L
+      )
       model_n_reps <- 1L
     }
   }
@@ -2001,46 +2757,78 @@ process_models <- function(
   ecokit::cat_time(
     paste0(
       "Preparing modelling data in parallel using ",
-      ecokit::format_number(n_cores_modelling), " core(s)"),
-    cat_timestamp = FALSE, verbose = verbose)
+      ecokit::format_number(n_cores_modelling),
+      " core(s)"
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   if (n_cores == 1L) {
     future::plan("sequential", gc = TRUE)
   } else {
     ecokit::set_parallel(
-      min(n_cores, cv_folds), show_log = FALSE, future_max_size = 2000L)
+      min(n_cores, cv_folds),
+      show_log = FALSE,
+      future_max_size = 2000L
+    )
     withr::defer(future::plan("sequential", gc = TRUE))
   }
 
   par_packages <- c(
-    "fs", "terra", "ecokit", "dplyr", "magrittr", "sdm", "tibble", "purrr")
+    "fs",
+    "terra",
+    "ecokit",
+    "dplyr",
+    "magrittr",
+    "sdm",
+    "tibble",
+    "purrr"
+  )
   par_globals <- c(
-    "model_data", "dir_model_data", "abs_ratio", "bias_fix_value",
-    "model_n_reps",  "model_data_r_file", "bias_as_predictor",
-    "prep_model_data")
+    "model_data",
+    "dir_model_data",
+    "abs_ratio",
+    "bias_fix_value",
+    "model_n_reps",
+    "model_data_r_file",
+    "bias_as_predictor",
+    "prep_model_data"
+  )
 
   models_cv <- future.apply::future_lapply(
-    X = seq_len(cv_folds), FUN = prep_model_data,
-    dir_model_data = dir_model_data, model_data = model_data,
-    abs_ratio = abs_ratio, bias_fix_value = bias_fix_value,
-    model_n_reps = model_n_reps, model_data_r_file = model_data_r_file,
+    X = seq_len(cv_folds),
+    FUN = prep_model_data,
+    dir_model_data = dir_model_data,
+    model_data = model_data,
+    abs_ratio = abs_ratio,
+    bias_fix_value = bias_fix_value,
+    model_n_reps = model_n_reps,
+    model_data_r_file = model_data_r_file,
     bias_as_predictor = bias_as_predictor,
-    future.scheduling = Inf, future.seed = TRUE,
-    future.packages = par_packages, future.globals = par_globals) %>%
+    future.scheduling = Inf,
+    future.seed = TRUE,
+    future.packages = par_packages,
+    future.globals = par_globals
+  ) %>%
     dplyr::bind_rows()
 
   # expand models_cv for all sdm_methods, except for maxent which will be
   # run only for a single repetition per CV fold
   models_cv_0 <- models_cv %>%
     tidyr::crossing(
-      sdm_method = stringr::str_subset(sdm_methods, "maxent", negate = TRUE))
+      sdm_method = stringr::str_subset(sdm_methods, "maxent", negate = TRUE)
+    )
 
   if ("maxent" %in% sdm_methods) {
     models_cv_maxent <- models_cv %>%
       dplyr::filter(model_rep_id == 1L) %>%
       dplyr::mutate(
-        n_pseudo_abs = NA_integer_, pseudo_abs_file = NA_character_,
-        n_model_reps = 1L, sdm_method = "maxent")
+        n_pseudo_abs = NA_integer_,
+        pseudo_abs_file = NA_character_,
+        n_model_reps = 1L,
+        sdm_method = "maxent"
+      )
     models_cv <- dplyr::bind_rows(models_cv_0, models_cv_maxent)
   } else {
     models_cv <- models_cv_0
@@ -2050,17 +2838,27 @@ process_models <- function(
 
   future::plan("sequential", gc = TRUE)
   rm(
-    models_cv_0, models_cv_maxent, par_globals, par_packages,
-    envir = environment())
+    models_cv_0,
+    models_cv_maxent,
+    par_globals,
+    par_packages,
+    envir = environment()
+  )
   invisible(gc())
 
   ## Saving model data
   models_cv_file <- fs::path(dir_models, "models_cv.RData")
   ecokit::cat_time(
     paste0("Saving model data to: ", crayon::blue(models_cv_file)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   ecokit::save_as(
-    object = models_cv, object_name = "models_cv", out_path = models_cv_file)
+    object = models_cv,
+    object_name = "models_cv",
+    out_path = models_cv_file
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -2070,17 +2868,21 @@ process_models <- function(
 
   ecokit::info_chunk(
     "Preparing projection data",
-    line_char_rep = 65L, verbose = verbose, cat_date = FALSE)
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   # projection mask
   if (is.character(proj_extent)) {
-
     proj_mask <- switch(
       proj_extent,
       modelling_area = {
         ecokit::cat_time(
           "Models will be projected to the `modelling area`",
-          cat_timestamp = FALSE, verbose = verbose)
+          cat_timestamp = FALSE,
+          verbose = verbose
+        )
         ecokit::load_as(model_data_r_file) %>%
           terra::unwrap() %>%
           terra::subset("species") %>%
@@ -2090,19 +2892,31 @@ process_models <- function(
       global = {
         ecokit::cat_time(
           "Models will be projected `globally`",
-          cat_timestamp = FALSE, verbose = verbose)
+          cat_timestamp = FALSE,
+          verbose = verbose
+        )
         OneSDM::get_mask_layer(
-          resolution = resolution, climate_dir = climate_dir,
-          europe_only = FALSE, return_spatraster = TRUE, wrap = FALSE) %>%
+          resolution = resolution,
+          climate_dir = climate_dir,
+          europe_only = FALSE,
+          return_spatraster = TRUE,
+          wrap = FALSE
+        ) %>%
           stats::setNames("proj_extent")
       },
       europe = {
         ecokit::cat_time(
           "Models will be projected to `Europe`",
-          cat_timestamp = FALSE, verbose = verbose)
+          cat_timestamp = FALSE,
+          verbose = verbose
+        )
         proj_mask <- OneSDM::get_mask_layer(
-          resolution = resolution, climate_dir = climate_dir,
-          europe_only = TRUE, return_spatraster = TRUE, wrap = FALSE) %>%
+          resolution = resolution,
+          climate_dir = climate_dir,
+          europe_only = TRUE,
+          return_spatraster = TRUE,
+          wrap = FALSE
+        ) %>%
           stats::setNames("proj_extent")
       }
     )
@@ -2111,17 +2925,24 @@ process_models <- function(
   if (is.list(proj_extent)) {
     ecokit::cat_time(
       "Models will be projected to custom extent(s)",
-      cat_timestamp = FALSE, verbose = verbose)
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
     proj_mask <- OneSDM::get_mask_layer(
-      resolution = resolution, climate_dir = climate_dir, europe_only = FALSE,
-      return_spatraster = TRUE, wrap = FALSE)
+      resolution = resolution,
+      climate_dir = climate_dir,
+      europe_only = FALSE,
+      return_spatraster = TRUE,
+      wrap = FALSE
+    )
     proj_mask <- purrr::map(
       .x = proj_extent,
       .f = ~ {
         proj_mask_0 <- proj_mask
         proj_mask_0[.x] <- 1000L
         proj_mask_0
-      }) %>%
+      }
+    ) %>%
       terra::rast() %>%
       terra::app(fun = max, na.rm = TRUE) %>%
       terra::classify(cbind(1L, NA)) %>%
@@ -2134,79 +2955,135 @@ process_models <- function(
   proj_mask_file <- fs::path(dir_model_data, "projection_mask.tif")
   ecokit::cat_time(
     paste0("Saving projection mask to: ", crayon::blue(proj_mask_file)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   terra::writeRaster(
-    proj_mask, filename = proj_mask_file,
-    overwrite = TRUE, gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES"))
+    proj_mask,
+    filename = proj_mask_file,
+    overwrite = TRUE,
+    gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES")
+  )
   rm(proj_mask, envir = environment())
   invisible(gc())
 
   ## Current ----
   ecokit::cat_time(
     "Preparing projection inputs for current climate",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   ecokit::cat_time(
-    "climate data", cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    "climate data",
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   projection_inputs <- dplyr::filter(
-    climate_preds, var_name %in% predictor_names) %>%
+    climate_preds,
+    var_name %in% predictor_names
+  ) %>%
     dplyr::pull(out_file)
 
   if (length(pft_id) > 0L) {
     ecokit::cat_time(
-      "Land use data", cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      "Land use data",
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
     projection_inputs <- dplyr::filter(
-      lu_preds, out_file_name %in% predictor_names) %>%
+      lu_preds,
+      out_file_name %in% predictor_names
+    ) %>%
       dplyr::pull(out_file) %>%
       c(projection_inputs, .)
   }
   projection_inputs <- tibble::tibble(
-    climate_model = "current", climate_scenario = "current",
-    year = "current", map_paths = list(projection_inputs))
+    climate_model = "current",
+    climate_scenario = "current",
+    year = "current",
+    map_paths = list(projection_inputs)
+  )
 
   ## Future -----
   if (make_future_predictions) {
-
     ecokit::cat_time(
       "Preparing projection inputs for future scenarios",
-      cat_timestamp = FALSE, verbose = verbose)
+      cat_timestamp = FALSE,
+      verbose = verbose
+    )
     ecokit::cat_time(
-      "climate data", cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      "climate data",
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
 
     predictors_future <- dplyr::filter(
-      climate_future, var_name %in% predictor_names) %>%
+      climate_future,
+      var_name %in% predictor_names
+    ) %>%
       dplyr::summarise(
         climate_file = list(out_file),
-        .by = c(climate_model_abb, climate_scenario, year)) %>%
+        .by = c(climate_model_abb, climate_scenario, year)
+      ) %>%
       dplyr::rename(climate_model = climate_model_abb)
 
     if (length(pft_id) > 0L) {
       ecokit::cat_time(
-        "Land use data", cat_timestamp = FALSE, verbose = verbose, level = 1L)
+        "Land use data",
+        cat_timestamp = FALSE,
+        verbose = verbose,
+        level = 1L
+      )
       lu_future_files <- dplyr::filter(
-        lu_future, out_file_name %in% predictor_names) %>%
+        lu_future,
+        out_file_name %in% predictor_names
+      ) %>%
         dplyr::summarise(
-          lu_file = list(out_file), .by = c(climate_scenario, year))
+          lu_file = list(out_file),
+          .by = c(climate_scenario, year)
+        )
       predictors_future <- dplyr::left_join(
-        predictors_future, lu_future_files,
-        by = c("climate_scenario", "year"))
+        predictors_future,
+        lu_future_files,
+        by = c("climate_scenario", "year")
+      )
     } else {
       predictors_future <- dplyr::mutate(
-        predictors_future, lu_file = NA_character_)
+        predictors_future,
+        lu_file = NA_character_
+      )
     }
 
     predictors_future <- predictors_future %>%
       dplyr::mutate(
         map_paths = purrr::map2(.x = climate_file, .y = lu_file, .f = c),
-        climate_file = NULL, lu_file = NULL) %>%
+        climate_file = NULL,
+        lu_file = NULL
+      ) %>%
       dplyr::arrange(climate_model, climate_scenario, year)
 
     projection_inputs <- dplyr::bind_rows(
-      projection_inputs, predictors_future) %>%
+      projection_inputs,
+      predictors_future
+    ) %>%
       dplyr::mutate(
         climate_option = paste0(
-          climate_model, "_", climate_scenario, "_", year),
+          climate_model,
+          "_",
+          climate_scenario,
+          "_",
+          year
+        ),
         climate_option = stringr::str_replace_all(
-          climate_option, "current_current_current", "current"))
+          climate_option,
+          "current_current_current",
+          "current"
+        )
+      )
 
     rm(predictors_future, lu_future_files, envir = environment())
     invisible(gc())
@@ -2220,53 +3097,92 @@ process_models <- function(
 
   ecokit::info_chunk(
     "Model fitting and projections",
-    line_char_rep = 65L, verbose = verbose, cat_date = FALSE)
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   ecokit::cat_time(
     paste0(
       "Total model fitting tasks: ",
-      ecokit::format_number(nrow(models_cv), bold = TRUE)),
-    cat_timestamp = FALSE, verbose = verbose)
+      ecokit::format_number(nrow(models_cv), bold = TRUE)
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   ecokit::cat_time(
     paste0(
-      ecokit::format_number(length(sdm_methods)), " modelling methods \u00D7 ",
-      ecokit::format_number(cv_folds), " CV folds \u00D7 ",
-      ecokit::format_number(model_n_reps), " repetitions"),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      ecokit::format_number(length(sdm_methods)),
+      " modelling methods \u00D7 ",
+      ecokit::format_number(cv_folds),
+      " CV folds \u00D7 ",
+      ecokit::format_number(model_n_reps),
+      " repetitions"
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   if ("maxent" %in% sdm_methods) {
     ecokit::cat_time(
       "`Maxent` models will be fitted only for a single repetition per CV fold",
-      cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      cat_timestamp = FALSE,
+      verbose = verbose,
+      level = 1L
+    )
   }
   ecokit::cat_time(
     paste0(
-      "Modelling methods: ", crayon::blue(toString(sdm_methods))),
-    level = 1L, cat_timestamp = FALSE, verbose = verbose)
+      "Modelling methods: ",
+      crayon::blue(toString(sdm_methods))
+    ),
+    level = 1L,
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   ecokit::cat_time(
     paste0(
       "Predictor variables: ",
-      crayon::blue(toString(predictor_names))),
-    level = 1L, cat_timestamp = FALSE, verbose = verbose)
+      crayon::blue(toString(predictor_names))
+    ),
+    level = 1L,
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   ecokit::cat_time(
-    "Model projections", cat_timestamp = FALSE, verbose = verbose)
+    "Model projections",
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
   n_projections <- ecokit::format_number(nrow(projection_inputs))
   ecokit::cat_time(
     paste0(n_projections, " projection options for each model fitting task"),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   n_tiff_files <- ecokit::format_number(
-    nrow(models_cv) * nrow(projection_inputs))
+    nrow(models_cv) * nrow(projection_inputs)
+  )
   ecokit::cat_time(
     paste0("Total projection GeoTIFF files: ", n_tiff_files),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
 
   n_cores_fit <- min(n_cores, nrow(models_cv))
   ecokit::cat_time(
     paste0(
       "Model fitting and post-processing using ",
-      ecokit::format_number(n_cores_fit), " parallel core(s)"),
-    cat_timestamp = FALSE, verbose = verbose)
+      ecokit::format_number(n_cores_fit),
+      " parallel core(s)"
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   if (n_cores == 1L) {
     future::plan("sequential", gc = TRUE)
@@ -2276,13 +3192,33 @@ process_models <- function(
   }
 
   par_packages <- c(
-    "fs", "terra", "ecokit", "dplyr", "magrittr", "tidyselect",
-    "sdm", "tibble", "purrr", "tidyr", "withr")
+    "fs",
+    "terra",
+    "ecokit",
+    "dplyr",
+    "magrittr",
+    "tidyselect",
+    "sdm",
+    "tibble",
+    "purrr",
+    "tidyr",
+    "withr"
+  )
   par_globals <- c(
-    "bias_fix_value", "bias_as_predictor", "projection_inputs",
-    "predictor_names", "models_cv", "sdm_settings", "reduce_sdm_formulas",
-    "dir_fit", "extract_sdm_info", "dir_proj_reps", "sdm_packages",
-    "fit_predict", "proj_mask_file")
+    "bias_fix_value",
+    "bias_as_predictor",
+    "projection_inputs",
+    "predictor_names",
+    "models_cv",
+    "sdm_settings",
+    "reduce_sdm_formulas",
+    "dir_fit",
+    "extract_sdm_info",
+    "dir_proj_reps",
+    "sdm_packages",
+    "fit_predict",
+    "proj_mask_file"
+  )
 
   model_fitting_pp <- future.apply::future_lapply(
     X = seq_len(nrow(models_cv)),
@@ -2293,21 +3229,34 @@ process_models <- function(
           suppressPackageStartupMessages(
             ecokit::quietly(
               fit_predict(
-                cv_rep_id = cv_rep_id, bias_fix_value = bias_fix_value,
+                cv_rep_id = cv_rep_id,
+                bias_fix_value = bias_fix_value,
                 bias_as_predictor = bias_as_predictor,
                 projection_inputs = projection_inputs,
                 predictor_names = predictor_names,
-                models_cv = models_cv, sdm_settings = sdm_settings,
-                dir_fit = dir_fit, dir_proj_reps = dir_proj_reps,
-                sdm_packages = sdm_packages, proj_mask_file = proj_mask_file),
+                models_cv = models_cv,
+                sdm_settings = sdm_settings,
+                dir_fit = dir_fit,
+                dir_proj_reps = dir_proj_reps,
+                sdm_packages = sdm_packages,
+                proj_mask_file = proj_mask_file
+              ),
               "The following object is masked from",
-              "Attaching package: ", "Loading required package",
+              "Attaching package: ",
+              "Loading required package",
               "Using formula.+ is deprecated",
-              "Loaded ", "This version of "))
-        })
+              "Loaded ",
+              "This version of "
+            )
+          )
+        }
+      )
     },
-    future.scheduling = Inf, future.seed = TRUE,
-    future.packages = par_packages, future.globals = par_globals)
+    future.scheduling = Inf,
+    future.seed = TRUE,
+    future.packages = par_packages,
+    future.globals = par_globals
+  )
 
   future::plan("sequential", gc = TRUE)
   invisible(gc())
@@ -2320,45 +3269,64 @@ process_models <- function(
 
   ecokit::info_chunk(
     "Summarise model outputs",
-    line_char_rep = 65L, verbose = verbose, cat_date = FALSE)
+    line_char_rep = 65L,
+    verbose = verbose,
+    cat_date = FALSE
+  )
 
   ecokit::cat_time(
     "Summarising model repetition outputs per modelling method and CV fold",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
-  summ_fun <- function(.x, n_reps) { #nolint
+  summ_fun <- function(.x, n_reps) {
+    #nolint
     if (n_reps > 1L) {
       list(mean = ~ mean(.x, na.rm = TRUE), sd = ~ stats::sd(.x, na.rm = TRUE))
     } else {
-      list(mean = ~ mean(.x, na.rm = TRUE), sd = ~ NA_real_)
+      list(mean = ~ mean(.x, na.rm = TRUE), sd = ~NA_real_)
     }
   }
 
   models_cv_summary <- models_cv %>%
     dplyr::mutate(
       model_rep_results = as.character(model_fitting_pp),
-      model_fitting = purrr::map(model_rep_results, ecokit::load_as)) %>%
+      model_fitting = purrr::map(model_rep_results, ecokit::load_as)
+    ) %>%
     tidyr::unnest(col = "model_fitting") %>%
     tidyr::nest(cv_summary = -c("cv", "sdm_method", "n_model_reps")) %>%
     dplyr::mutate(
-
       # Model repetition data
       reps_data = purrr::map(
         .x = cv_summary,
         .f = function(cv_data) {
-
           summary_columns_1 <- c(
-            "variable_importance", "response_curves", "projections",
-            "evaluation_training", "evaluation_testing", "pseudo_abs_file",
-            "model_rep_id", "model_rep_results", "model_fit_file")
+            "variable_importance",
+            "response_curves",
+            "projections",
+            "evaluation_training",
+            "evaluation_testing",
+            "pseudo_abs_file",
+            "model_rep_id",
+            "model_rep_results",
+            "model_fit_file"
+          )
           df_1 <- cv_data %>%
             dplyr::select(-tidyselect::all_of(summary_columns_1)) %>%
             dplyr::distinct()
 
           summary_columns_2 <- c(
-            "model_rep_id", "pseudo_abs_file", "model_rep_results",
-            "model_fit_file", "evaluation_training", "evaluation_testing",
-            "variable_importance", "response_curves", "projections")
+            "model_rep_id",
+            "pseudo_abs_file",
+            "model_rep_results",
+            "model_fit_file",
+            "evaluation_training",
+            "evaluation_testing",
+            "variable_importance",
+            "response_curves",
+            "projections"
+          )
           df_2 <- dplyr::rename(cv_data, rep_id = model_rep_id) %>%
             dplyr::summarise(
               dplyr::across(
@@ -2367,26 +3335,34 @@ process_models <- function(
                   tibble::tibble(rep_id = rep_id, .x) %>%
                     tidyr::unnest(cols = .x) %>%
                     list()
-                }))
+                }
+              )
+            )
 
           dplyr::bind_cols(df_1, df_2) %>%
-            dplyr::rename_with(~paste0("rep_", .x))
-        }),
+            dplyr::rename_with(~ paste0("rep_", .x))
+        }
+      ),
 
       # Clean up some columns
       cv_summary = purrr::map(
         .x = cv_summary,
         .f = ~ {
           summary_columns_3 <- c(
-            "evaluation_training", "evaluation_testing",
-            "variable_importance", "response_curves", "projections")
+            "evaluation_training",
+            "evaluation_testing",
+            "variable_importance",
+            "response_curves",
+            "projections"
+          )
           dplyr::select(.x, tidyselect::all_of(summary_columns_3))
-        }),
+        }
+      ),
 
       rep_summary = purrr::map2(
-        .x = cv_summary, .y = n_model_reps,
+        .x = cv_summary,
+        .y = n_model_reps,
         .f = function(cv_summary, n_reps) {
-
           # |||||||||||||||||||||||||||||||||||||||||||||||||
           # Train and test evaluation metrics
           # |||||||||||||||||||||||||||||||||||||||||||||||||
@@ -2402,9 +3378,13 @@ process_models <- function(
                       dplyr::across(
                         .cols = tidyselect::everything(),
                         .fns = summ_fun(.x, n_reps),
-                        .names = "{.col}_{.fn}")) %>%
+                        .names = "{.col}_{.fn}"
+                      )
+                    ) %>%
                     list()
-                }))
+                }
+              )
+            )
 
           # |||||||||||||||||||||||||||||||||||||||||||||||||
           # Variable importance
@@ -2421,10 +3401,14 @@ process_models <- function(
                       dplyr::across(
                         .cols = tidyselect::all_of(c("cor_test", "auc_test")),
                         .fns = summ_fun(.x, n_reps),
-                        .names = "{.col}_{.fn}"),
-                      .groups = "drop") %>%
+                        .names = "{.col}_{.fn}"
+                      ),
+                      .groups = "drop"
+                    ) %>%
                     list()
-                }))
+                }
+              )
+            )
 
           # |||||||||||||||||||||||||||||||||||||||||||||||||
           # Response curves
@@ -2440,7 +3424,6 @@ process_models <- function(
                 dplyr::across(
                   .cols = tidyselect::all_of("response_curves"),
                   .fns = ~ {
-
                     # Bind all response curve data
                     resp <- dplyr::bind_rows(.x)
 
@@ -2448,13 +3431,18 @@ process_models <- function(
                     # repetitions’ ranges
                     resp_grid <- dplyr::group_by(resp, variable) %>%
                       dplyr::summarise(
-                        x_min = min(x_value), x_max = max(x_value),
-                        .groups = "drop") %>%
+                        x_min = min(x_value),
+                        x_max = max(x_value),
+                        .groups = "drop"
+                      ) %>%
                       dplyr::group_by(variable) %>%
                       dplyr::summarise(
-                        x_min = x_min, x_max = x_max, n = 100L,
+                        x_min = x_min,
+                        x_max = x_max,
+                        n = 100L,
                         grid = list(seq(x_min, x_max, length.out = n)),
-                        .groups = "drop") %>%
+                        .groups = "drop"
+                      ) %>%
                       dplyr::select(tidyselect::all_of(c("variable", "grid")))
 
                     tidyr::nest(resp, rc_data = -variable) %>%
@@ -2462,10 +3450,13 @@ process_models <- function(
                       tidyr::unnest(cols = "rc_data") %>%
                       dplyr::mutate(
                         x_value = purrr::map2_dbl(
-                          .x = x_value, .y = grid,
+                          .x = x_value,
+                          .y = grid,
                           .f = function(x_vals, grid) {
                             grid[which.min(abs(grid - x_vals))[1L]]
-                          })) %>%
+                          }
+                        )
+                      ) %>%
                       dplyr::select(-tidyselect::all_of("grid")) %>%
                       dplyr::group_by(variable, x_value) %>%
                       dplyr::summarize(
@@ -2473,34 +3464,51 @@ process_models <- function(
                           .cols = tidyselect::all_of("prediction"),
                           .fns = list(
                             mean = ~ mean(.x, na.rm = TRUE),
-                            sd = ~ stats::sd(.x, na.rm = TRUE)),
-                          .names = "{.col}_{.fn}"),
-                        .groups = "drop") %>%
+                            sd = ~ stats::sd(.x, na.rm = TRUE)
+                          ),
+                          .names = "{.col}_{.fn}"
+                        ),
+                        .groups = "drop"
+                      ) %>%
                       dplyr::mutate(
                         prediction_plus = pmin(
-                          1.0, prediction_mean + prediction_sd),
+                          1.0,
+                          prediction_mean + prediction_sd
+                        ),
                         prediction_minus = pmax(
-                          0.0, prediction_mean - prediction_sd)) %>%
+                          0.0,
+                          prediction_mean - prediction_sd
+                        )
+                      ) %>%
                       list()
-                  }))
+                  }
+                )
+              )
           } else {
             resp_curv <- dplyr::select(
-              cv_summary, tidyselect::all_of("response_curves")) %>%
+              cv_summary,
+              tidyselect::all_of("response_curves")
+            ) %>%
               dplyr::mutate(
                 response_curves = purrr::map(
                   .x = response_curves,
-                  .f = ~{
-
+                  .f = ~ {
                     dplyr::mutate(
                       .x,
-                      prediction_mean = prediction, prediction_sd = NA_real_,
+                      prediction_mean = prediction,
+                      prediction_sd = NA_real_,
                       prediction_plus = NA_real_,
-                      prediction_minus = NA_real_) %>%
+                      prediction_minus = NA_real_
+                    ) %>%
                       dplyr::select(-tidyselect::all_of("prediction"))
-                  }))
+                  }
+                )
+              )
           }
           dplyr::bind_cols(eval_train_test, var_imp, resp_curv)
-        })) %>%
+        }
+      )
+    ) %>%
     tidyr::unnest("rep_summary")
 
   # |||||||||||||||||||||||||||||||||||||||||||||||||
@@ -2511,22 +3519,38 @@ process_models <- function(
     future::plan("sequential", gc = TRUE)
   } else {
     ecokit::set_parallel(
-      min(n_cores, nrow(models_cv_summary)), show_log = FALSE,
-      future_max_size = 2000L)
+      min(n_cores, nrow(models_cv_summary)),
+      show_log = FALSE,
+      future_max_size = 2000L
+    )
     withr::defer(future::plan("sequential", gc = TRUE))
   }
 
   par_packages <- c(
-    "fs", "terra", "ecokit", "dplyr", "magrittr", "tidyselect",
-    "sdm", "tibble", "purrr", "tidyr", "withr")
+    "fs",
+    "terra",
+    "ecokit",
+    "dplyr",
+    "magrittr",
+    "tidyselect",
+    "sdm",
+    "tibble",
+    "purrr",
+    "tidyr",
+    "withr"
+  )
   par_globals <- c("summarise_preds_cv", "models_cv_summary", "dir_proj_cv")
 
   models_cv_summary_preds <- future.apply::future_lapply(
     X = seq_len(nrow(models_cv_summary)),
     FUN = summarise_preds_cv,
-    models_cv_summary = models_cv_summary, dir_proj_cv = dir_proj_cv,
-    future.scheduling = Inf, future.seed = TRUE,
-    future.packages = par_packages, future.globals = par_globals)
+    models_cv_summary = models_cv_summary,
+    dir_proj_cv = dir_proj_cv,
+    future.scheduling = Inf,
+    future.seed = TRUE,
+    future.packages = par_packages,
+    future.globals = par_globals
+  )
 
   models_cv_summary <- models_cv_summary %>%
     dplyr::mutate(projections = models_cv_summary_preds) %>%
@@ -2534,18 +3558,27 @@ process_models <- function(
 
   future::plan("sequential", gc = TRUE)
   rm(
-    models_cv_summary_preds, par_globals, par_packages, model_fitting_pp,
-    envir = environment())
+    models_cv_summary_preds,
+    par_globals,
+    par_packages,
+    model_fitting_pp,
+    envir = environment()
+  )
   invisible(gc())
 
   # Saving cv summary data
   models_cv_summary_file <- fs::path(dir_models, "models_cv_summary.RData")
   ecokit::cat_time(
     paste0("Saving summary data to: ", crayon::blue(models_cv_summary_file)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   ecokit::save_as(
-    object = models_cv_summary, object_name = "models_cv_summary",
-    out_path = models_cv_summary_file)
+    object = models_cv_summary,
+    object_name = "models_cv_summary",
+    out_path = models_cv_summary_file
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -2555,23 +3588,28 @@ process_models <- function(
 
   ecokit::cat_time(
     "Summarising model cross-validated models per modelling method",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   models_summary <- models_cv_summary %>%
     dplyr::select(-tidyselect::all_of(c("cv", "n_model_reps", "reps_data"))) %>%
     dplyr::group_by(sdm_method) %>%
     dplyr::summarise(
       dplyr::across(
-        .cols = tidyselect::everything(), .fns = ~ list(bind_rows(.x)))) %>%
+        .cols = tidyselect::everything(),
+        .fns = ~ list(bind_rows(.x))
+      )
+    ) %>%
     dplyr::mutate(
-
       # |||||||||||||||||||||||||||||||||||||||||||||||||
       # Train and test evaluation metrics
       # |||||||||||||||||||||||||||||||||||||||||||||||||
 
       dplyr::across(
         .cols = tidyselect::all_of(
-          c("evaluation_training", "evaluation_testing")),
+          c("evaluation_training", "evaluation_testing")
+        ),
         .fns = ~ {
           dplyr::bind_rows(.x) %>%
             dplyr::summarize(
@@ -2579,9 +3617,12 @@ process_models <- function(
                 .cols = tidyselect::everything(),
                 .fns = list(
                   mean = ~ mean(.x, na.rm = TRUE),
-                  sd = ~ stats::sd(.x, na.rm = TRUE)),
-                .names = "{.col}_{.fn}")) %>%
-            dplyr::rename_with(~stringr::str_replace(.x, "_mean_", "_")) %>%
+                  sd = ~ stats::sd(.x, na.rm = TRUE)
+                ),
+                .names = "{.col}_{.fn}"
+              )
+            ) %>%
+            dplyr::rename_with(~ stringr::str_replace(.x, "_mean_", "_")) %>%
             list()
         }
       ),
@@ -2592,8 +3633,7 @@ process_models <- function(
 
       variable_importance = purrr::map(
         .x = variable_importance,
-        .f = ~{
-
+        .f = ~ {
           dplyr::bind_rows(.x) %>%
             ecokit::arrange_alphanum(variable) %>%
             dplyr::group_by(variable) %>%
@@ -2602,11 +3642,15 @@ process_models <- function(
                 .cols = tidyselect::ends_with("_mean"),
                 .fns = list(
                   mean = ~ mean(.x, na.rm = TRUE),
-                  sd = ~ stats::sd(.x, na.rm = TRUE)),
-                .names = "{.col}_{.fn}"),
-              .groups = "drop") %>%
-            dplyr::rename_with(~stringr::str_replace(.x, "_mean_", "_"))
-        }),
+                  sd = ~ stats::sd(.x, na.rm = TRUE)
+                ),
+                .names = "{.col}_{.fn}"
+              ),
+              .groups = "drop"
+            ) %>%
+            dplyr::rename_with(~ stringr::str_replace(.x, "_mean_", "_"))
+        }
+      ),
 
       # |||||||||||||||||||||||||||||||||||||||||||||||||
       # Response curves
@@ -2619,20 +3663,24 @@ process_models <- function(
       response_curves = purrr::map(
         .x = response_curves,
         .f = ~ {
-
           # Bind all response curve data
           resp <- dplyr::bind_rows(.x)
 
           # Build a per-variable grid from the overlap of all CV fold ranges
           resp_grid <- dplyr::group_by(resp, variable) %>%
             dplyr::summarise(
-              x_min = min(x_value), x_max = max(x_value),
-              .groups = "drop") %>%
+              x_min = min(x_value),
+              x_max = max(x_value),
+              .groups = "drop"
+            ) %>%
             dplyr::group_by(variable) %>%
             dplyr::summarise(
-              x_min = x_min, x_max = x_max, n = 100L,
+              x_min = x_min,
+              x_max = x_max,
+              n = 100L,
               grid = list(seq(x_min, x_max, length.out = n)),
-              .groups = "drop") %>%
+              .groups = "drop"
+            ) %>%
             dplyr::select(tidyselect::all_of(c("variable", "grid")))
 
           tidyr::nest(resp, rc_data = -variable) %>%
@@ -2640,27 +3688,39 @@ process_models <- function(
             tidyr::unnest(cols = "rc_data") %>%
             dplyr::mutate(
               x_value = purrr::map2_dbl(
-                .x = x_value, .y = grid,
+                .x = x_value,
+                .y = grid,
                 .f = function(x_vals, grid) {
                   grid[which.min(abs(grid - x_vals))[1L]]
-                })) %>%
+                }
+              )
+            ) %>%
             dplyr::group_by(variable, x_value) %>%
             dplyr::summarize(
               dplyr::across(
                 .cols = tidyselect::all_of("prediction_mean"),
                 .fns = list(
                   mean = ~ mean(.x, na.rm = TRUE),
-                  sd = ~ stats::sd(.x, na.rm = TRUE)),
-                .names = "{.col}_{.fn}"),
-              .groups = "drop") %>%
-            dplyr::rename_with(~stringr::str_replace(.x, "_mean_", "_")) %>%
+                  sd = ~ stats::sd(.x, na.rm = TRUE)
+                ),
+                .names = "{.col}_{.fn}"
+              ),
+              .groups = "drop"
+            ) %>%
+            dplyr::rename_with(~ stringr::str_replace(.x, "_mean_", "_")) %>%
             dplyr::mutate(
               prediction_plus = pmin(
-                1.0, prediction_mean + prediction_sd),
+                1.0,
+                prediction_mean + prediction_sd
+              ),
               prediction_minus = pmax(
-                0.0, prediction_mean - prediction_sd)) %>%
+                0.0,
+                prediction_mean - prediction_sd
+              )
+            ) %>%
             ecokit::arrange_alphanum(variable, x_value)
-        })
+        }
+      )
     )
 
   # |||||||||||||||||||||||||||||||||||||||||||||||||
@@ -2671,24 +3731,41 @@ process_models <- function(
     future::plan("sequential", gc = TRUE)
   } else {
     ecokit::set_parallel(
-      min(n_cores, nrow(models_summary)), show_log = FALSE,
-      future_max_size = 2000L)
+      min(n_cores, nrow(models_summary)),
+      show_log = FALSE,
+      future_max_size = 2000L
+    )
     withr::defer(future::plan("sequential", gc = TRUE))
   }
 
   par_packages <- c(
-    "fs", "terra", "ecokit", "dplyr", "magrittr", "tidyselect",
-    "tibble", "purrr", "tidyr")
+    "fs",
+    "terra",
+    "ecokit",
+    "dplyr",
+    "magrittr",
+    "tidyselect",
+    "tibble",
+    "purrr",
+    "tidyr"
+  )
   par_globals <- c("summarise_preds", "models_summary", "dir_proj")
 
   models_summary_preds <- future.apply::future_lapply(
     X = seq_len(nrow(models_summary)),
-    FUN = summarise_preds, models_summary = models_summary, dir_proj = dir_proj,
-    future.scheduling = Inf, future.seed = TRUE,
-    future.packages = par_packages, future.globals = par_globals)
+    FUN = summarise_preds,
+    models_summary = models_summary,
+    dir_proj = dir_proj,
+    future.scheduling = Inf,
+    future.seed = TRUE,
+    future.packages = par_packages,
+    future.globals = par_globals
+  )
 
   models_summary <- dplyr::mutate(
-    models_summary, projections = models_summary_preds)
+    models_summary,
+    projections = models_summary_preds
+  )
 
   future::plan("sequential", gc = TRUE)
   rm(models_summary_preds, par_globals, par_packages, envir = environment())
@@ -2698,10 +3775,15 @@ process_models <- function(
   models_summary_file <- fs::path(dir_models, "models_summary.RData")
   ecokit::cat_time(
     paste0("Saving summary data to: ", crayon::blue(models_summary_file)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   ecokit::save_as(
-    object = models_summary, object_name = "models_summary",
-    out_path = models_summary_file)
+    object = models_summary,
+    object_name = "models_summary",
+    out_path = models_summary_file
+  )
 
   # # ||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||| #
 
@@ -2711,7 +3793,9 @@ process_models <- function(
 
   ecokit::cat_time(
     "Prepare list of overall modelling summary (inputs and outputs)",
-    cat_timestamp = FALSE, verbose = verbose)
+    cat_timestamp = FALSE,
+    verbose = verbose
+  )
 
   if (length(abs_exclude_ext) > 0L) {
     abs_exclude_ext <- purrr::map(abs_exclude_ext, terra::wrap)
@@ -2732,7 +3816,8 @@ process_models <- function(
       easin_ids = easin_ids,
       coordinates = coordinates,
       # path to species presence-absence GeoTIFF file
-      species_data_tiff = species_pa_file),
+      species_data_tiff = species_pa_file
+    ),
 
     # climate options and data
     climate = list(
@@ -2748,27 +3833,33 @@ process_models <- function(
       climate_year = climate_year,
       # tibble with current and future climate data
       climate_current = climate_preds,
-      climate_future = climate_future),
+      climate_future = climate_future
+    ),
 
     # land use options and data
     land_use = list(
       # land use PFT type and IDs
-      pft_type = pft_type, pft_id = pft_id,
+      pft_type = pft_type,
+      pft_id = pft_id,
       # tibble with current and future land use data
-      lu_current = lu_preds, lu_future = lu_future),
+      lu_current = lu_preds,
+      lu_future = lu_future
+    ),
 
     # sampling bias options
     bias = list(
       bias_group = bias_group,
       bias_as_predictor = bias_as_predictor,
-      bias_fix_value = bias_fix_value),
+      bias_fix_value = bias_fix_value
+    ),
 
     # variable selection options and results
     var_selection = list(
       vif_th = vif_th,
       vif_keep = vif_keep,
       excluded_vars = excluded_vars,
-      vif_results_file = vif_file),
+      vif_results_file = vif_file
+    ),
 
     # modelling options
     model_options = list(
@@ -2777,10 +3868,13 @@ process_models <- function(
       # minimum required presence grid cells
       min_pres_grids = min_pres_grids,
       # pseudo-absence sampling options
-      pres_buffer = pres_buffer, abs_buffer = abs_buffer,
-      abs_exclude_ext = abs_exclude_ext, abs_ratio = abs_ratio,
+      pres_buffer = pres_buffer,
+      abs_buffer = abs_buffer,
+      abs_exclude_ext = abs_exclude_ext,
+      abs_ratio = abs_ratio,
       # cross-validation options
-      cv_folds = cv_folds, cv_block_size = cv_block_size,
+      cv_folds = cv_folds,
+      cv_block_size = cv_block_size,
       cv_random = cv_random,
       # spatial blocks files (if used blockCV package)
       species_block_cv_file = species_block_cv_file,
@@ -2791,7 +3885,8 @@ process_models <- function(
       # sdm methods
       sdm_methods = sdm_methods,
       # sdm settings
-      sdm_settings = sdm_settings),
+      sdm_settings = sdm_settings
+    ),
 
     # modelling data
     model_data = list(
@@ -2816,7 +3911,8 @@ process_models <- function(
       # projection extent as PackedSpatRaster
       proj_mask_file = proj_mask_file,
       # model data for cross-validation folds and repetitions
-      models_cv = models_cv),
+      models_cv = models_cv
+    ),
 
     # Summary of model repetitions
     models_cv_summary = models_cv_summary,
@@ -2830,12 +3926,18 @@ process_models <- function(
   overall_summary_file <- fs::path(dir_models, "model_summary.RData")
   ecokit::cat_time(
     paste0(
-      "Saving overall summary data to: ", crayon::blue(overall_summary_file)),
-    cat_timestamp = FALSE, verbose = verbose, level = 1L)
+      "Saving overall summary data to: ",
+      crayon::blue(overall_summary_file)
+    ),
+    cat_timestamp = FALSE,
+    verbose = verbose,
+    level = 1L
+  )
   ecokit::save_as(
-    object = model_summary, object_name = "model_summary",
-    out_path = overall_summary_file)
+    object = model_summary,
+    object_name = "model_summary",
+    out_path = overall_summary_file
+  )
 
   return(invisible(model_summary))
-
 }
