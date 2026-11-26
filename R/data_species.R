@@ -2,124 +2,101 @@
 
 #' Prepare Species Occurrence Data for Species Distribution Modelling using OneSDM
 #'
-#' @description This function prepares species occurrence data from one or more
-#' sources — GBIF, EASIN, and user-provided data sets — for species distribution modelling.
-#' It handles downloading, validating, integrating, and rasterising the data.
-#' Optional steps include excluding specified geographic areas and filtering spatial
-#' outliers. Internally, the function relies on [prepare_gbif_data()],
-#'   [prepare_easin_data()], and [prepare_user_data()] to retrieve and process data
-#'   from each respective source.
+#' @description Prepares species occurrence data from one or more sources —
+#'    GBIF, EASIN, and user-provided data sets — for species distribution modelling.
+#'    Handles data retrieval, validation, integration, and rasterisation, with optional
+#'   exclusion of geographic areas and filtering of spatial outliers.
+#'   Internally, delegates data retrieval and processing to [prepare_gbif_data()],
+#'   [prepare_easin_data()], and [prepare_user_data()].
 #'
-#' @param gbif_ids \emph{(character or numeric)}. A vector of one or more GBIF
-#'   taxon keys. When multiple IDs are supplied, data are combined across all keys.
-#'   If `NULL` (default), the function attempts to retrieve IDs from the
-#'   "`onesdm_gbif_ids`" option. If no IDs are found, the GBIF download step is
-#'   skipped. To request data from GBIF, GBIF credentials must be set for the
-#'   current session. See
-#'   [article](https://docs.ropensci.org/rgbif/articles/gbif_credentials.html)
-#'   from `rgbif` R package documentation on how to set the GBIF credentials. See
-#'   [prepare_gbif_data] for details. Optional.
-#' @param easin_ids \emph{(character)} A vector of one or more EASIN species IDs,
-#'   each starting with "R" followed by five digits (e.g., "R00544"). Species IDs can
-#'   be obtained from the
+#' @param gbif_ids (character) Vector of one or more GBIF (COL XR) taxon keys.
+#'   Data for multiple keys are combined. If `NULL` (default),
+#'   keys are retrieved from the `onesdm_gbif_ids` option.
+#' @param easin_ids (character) Vector of one or more EASIN IDs,
+#'   each starting with "R" followed by five digits (e.g., "R00544"). IDs can
+#'   be obtained by searching for a taxon name on the
 #'   [EASIN website](https://easin.jrc.ec.europa.eu/spexplorer/search/)
-#'   by searching for a species and checking its EASIN ID in the species details
-#'   section. When multiple IDs are provided, data are collated across all IDs.
-#'   If `NULL`(default), the function attempts to retrieve IDs from the
-#'   "`onesdm_easin_ids`" option option and skips the EASIN download if no IDs
-#'   are found. See [prepare_easin_data] for details. Optional.
-#' @param coordinates \emph{(data frame or matrix)}. A user-supplied object
-#'   containing longitude and latitude values in two columns (in that order).
-#'   Must have exactly two columns. If `NULL` (default), the function attempts
-#'   to retrieve coordinates from the "`onesdm_coordinates`" option. See
-#'   [prepare_user_data()] for details. Optional.
-#' @param model_dir \emph{(character)}. Path to the directory where model outputs
-#'   will be saved. A subdirectory named `data` is automatically created within this
-#'   directory to store processed species data. When modelling multiple species,
-#'   it is recommended to use a separate directory for each run to avoid overwriting
-#'   or mixing data files. This path can also be set via the "`onesdm_model_dir`"
-#'   option.  Default is `NULL`. \strong{Required}.
-#' @param climate_dir Character. Directory path for climate data files. Can be
-#'   set via the "`onesdm_climate_dir`" option. This directory is used to load
-#'   mask layers matching the specified resolution. The same directory should be
-#'   used in case of modelling multiple species to ensure consistency. Default
-#'   is `NULL`.
-#' @param resolution \emph{(numeric)}. Spatial resolution used to prepare data
-#'   for analysis. Acceptable values are \strong{5, 10, or 20}, corresponding to
-#'   approximate spatial resolutions of 5 km, 10 km, and 20 km (2.5, 5, and 10
-#'   arc-minutes), respectively. This value can also be set via "`onesdm_resolution`"
-#'   option. Default is `NULL`. \strong{Required}.
-#' @param verbose \emph{(logical)}. If `TRUE` (default), prints progress messages during
-#'   execution. Can also be set via the "`onesdm_verbose`" option. Default is `"TRUE"`.
-#' @param exclude_extents \emph{(list)}. A list of `SpatExtent` objects (created with
-#'   [terra::ext] function) defining geographic areas to exclude from the data.
-#'   An empty list (default) indicates that no areas are excluded. This argument can
-#'   also be set via the "`onesdm_exclude_extents`" option. Optional.
-#' @param species_name \emph{(character)}. Name of the species used for labelling
-#'   outputs, such as maps. This argument does \strong{not} affect data retrieval from
-#'   `GBIF` or `EASIN`. Can be set via the "`onesdm_species_name`" option.
-#'   Default is `"species"`.
-#' @param outlier_dist_km \emph{(numeric)}. Distance threshold (in kilometres) used
-#'   to identify spatial outliers. If set to `0L` (default), no outlier detection or
-#'   filtering is applied. This value can also be set via the "`onesdm_outlier_dist_km`"
-#'   option. See [ecokit::nearest_dist_sf] for details. Optional.
-#' @param outlier_resolution \emph{(numeric)}. Spatial resolution (in degrees) used
-#'   for outlier detection calculations. This parameter is only applied when
-#'   `outlier_dist_km` is greater than 0. A coarser resolution can speed up computation
-#'   at the cost of spatial precision. Can also be set via the "`onesdm_outlier_resolution`"
-#'   option. See [ecokit::nearest_dist_sf] for details. Default is "`0.125`".
-#' @param outlier_n_cores \emph{(integer)}. Number of CPU cores to use for parallel
-#'   outlier detection. This parameter is only applied when `outlier_dist_km` is
-#'   greater than 0. Can also be set via the "`onesdm_outlier_n_cores`" option.
-#'   Default is `6L`.
-#' @param plot_distribution \emph{(logical)}. If `TRUE` (default), generates and
-#' saves a JPEG map of the final species distribution data. Can also be set via
-#' the "`onesdm_plot_distribution`" option.
+#'   by searching for a taxon name. Data for multiple IDs are combined.
+#'   If `NULL` (default), IDs are retrieved from the `onesdm_easin_ids` option.
+#' @param coordinates (data.frame or matrix) Two-column object
+#'   containing longitude and latitude values. If `NULL`, coordinates are retrieved
+#'   from `onesdm_coordinates` option.
+#' @param model_dir (character) Directory for saving model outputs.
+#'   A `data` subdirectory is created automatically to store raw and processed data.
+#'   If `NULL` (default), path is retrieved from the `onesdm_model_dir` option.
+#'   \strong{Required}.
+#' @param climate_dir (character) Directory containing climate data files.
+#'   Used to load mask layers matching the specified resolution. Can also be set
+#'   via the `onesdm_climate_dir` option. Defaults to `NULL`.
+#' @param resolution (numeric) Spatial resolution for data preparation.
+#'   Accepted values are 5, 10, and 20, corresponding to approximately
+#'   5, 10, and 20 km (2.5, 5, and 10 arc-minutes), respectively. Can also be
+#'   set via the `onesdm_resolution` option. Defaults to `NULL`. \strong{Required}.
+#' @param exclude_extents (list) List of `SpatExtent` objects defining
+#'   geographic areas to exclude, created using [terra::ext()]. Defaults to an empty
+#'   list (no areas excluded). Can also be set via the `onesdm_exclude_extents` option.
+#' @param species_name (character) Species name used to label outputs, such
+#'   as maps. Does not affect data retrieval from GBIF or EASIN. Can also be
+#'   set via the `onesdm_species_name` option. Defaults to `"species"`.
+#' @param outlier_dist_km (numeric) Distance threshold (kilometres) for identifying
+#'   spatial outliers. If `0L` (default), outlier detection and filtering are
+#'   disabled. Can also be set via the `onesdm_outlier_dist_km`
+#'   option. See [ecokit::nearest_dist_sf()] for details.
+#' @param outlier_resolution (numeric) Spatial resolution (degrees) for
+#'   outlier detection. Only used when `outlier_dist_km` is greater than zero.
+#'   Can also be set via the `onesdm_outlier_resolution`
+#'   option. Defaults to `0.125`. See [ecokit::nearest_dist_sf()] for details.
+#' @param outlier_n_cores (integer) Number of CPU cores for parallel outlier
+#'   detection. Only used when `outlier_dist_km` is greater than zero. Can also be set
+#'   via the `onesdm_outlier_n_cores` option. Defaults to `6L`.
+#' @param plot_distribution (logical) If `TRUE` (default), generates and saves
+#'   JPEG map of the final species distribution. Can also be set via the
+#'   `onesdm_plot_distribution` option.
+#' @param verbose (logical) If `TRUE` (default), prints progress messages during
+#'   execution. Can also be set via the `onesdm_verbose` option.
 #'
 #' @details
-#' This function creates  a `data` subdirectory within `model_dir` saves multiple
-#' outputs, including raw data, processed data, rasterised data, and optional
-#' visualisations.
 #' The function performs the following steps:
-#'   - \strong{Validates input parameters}.
-#'   - \strong{Retrieves species data} from from GBIF, EASIN, and/or user-provided coordinates
-#'    using [prepare_gbif_data], [prepare_easin_data], and [prepare_user_data].
-#'     - At least one of `easin_ids`, `gbif_ids`, or `coordinates` must be
+#'  - Validates input parameters.
+#'  - Retrieves species occurrences from from GBIF, EASIN, and user-provided
+#'    data using [prepare_gbif_data], [prepare_easin_data], and [prepare_user_data].
+#'    - At least one of `easin_ids`, `gbif_ids`, or `coordinates` must be
 #'       provided.
-#'     - Not all arguments of these functions are exposed via this wrapper; use the
-#'       respective options and consult the function documentation for details.
-#'   - \strong{Merges data} from all sources.
-#'   - \strong{Optionally removes spatial outliers} based on nearest neighbour distances.
-#'   - \strong{Rasterises occurrence data} to match the specified resolution.
-#'   - \strong{Excludes geographic extents} if specified.
-#'   - \strong{Saves processed data and generates visualisations} if requested.
-#'      - The map the rasterised species distribution overlaid on a world map.
-#'      - Excluded areas (from `exclude_extents`) are highlighted on the map in red.
-#'      - If a specific extent is used for GBIF data retrieval (via
-#'        `onesdm_gbif_boundaries` option in [prepare_gbif_data]), it is
-#'        highlighted in green.
-#' Default argument values can also be set globally using the the [base::options]
-#' function, which allows users to avoid repeatedly specifying them in function calls.
-#' Corresponding options for the function arguments are:
-#'   - `onesdm_easin_ids`: for `easin_ids`
-#'   - `onesdm_gbif_ids`: for `gbif_ids`
-#'   - `onesdm_coordinates`: for `coordinates`
-#'   - `onesdm_model_dir`: for `model_dir`
-#'   - `onesdm_climate_dir`: for `climate_dir`
-#'   - `onesdm_resolution`: for `resolution`
-#'   - `onesdm_verbose`: for `verbose`
-#'   - `onesdm_exclude_extents`: for `exclude_extents`
-#'   - `onesdm_species_name`: for `species_name`
-#'   - `onesdm_outlier_dist_km`: for `outlier_dist_km`
-#'   - `onesdm_outlier_resolution`: for `outlier_resolution`
-#'   - `onesdm_outlier_n_cores`: for `outlier_n_cores`
-#'   - `onesdm_plot_distribution`: for `plot_distribution`
-#' These options work in addition to those used by the internal functions called
-#' within this wrapper.
+#'    - Not all arguments of these functions are exposed by this wrapper.
+#'     Use the corresponding options or consult individual function
+#'     documentation for additional configuration.
+#'  - Merges occurrence data from all sources.
+#'  - Optionally removes spatial outliers based on nearest neighbour distances.
+#'  - Rasterises occurrence data at the specified spatial resolution.
+#'  - Excludes specified geographic areas if `exclude_extents` is provided.
+#'  - Generates visualisations if requested.
+#'    - Maps rasterised species distribution overlaid on a world map.
+#'    - Highlights excluded areas (`exclude_extents`) in red.
+#'    - Highlights GBIF retrieval boundaries, if specified via the
+#'        `onesdm_gbif_boundaries` option for [prepare_gbif_data()], in green.
+#'    - Saves processed data.
+#'  - Supports global configuration of default arguments via [base::options()]
+#'   at the beginning of an R session, avoiding repeated specification in
+#'   function calls.
+#'    - Available options and corresponding arguments:
+#'      - `onesdm_easin_ids`: `easin_ids`
+#'      - `onesdm_gbif_ids`: `gbif_ids`
+#'      - `onesdm_coordinates`: `coordinates`
+#'      - `onesdm_model_dir`: `model_dir`
+#'      - `onesdm_climate_dir`: `climate_dir`
+#'      - `onesdm_resolution`: `resolution`
+#'      - `onesdm_verbose`: `verbose`
+#'      - `onesdm_exclude_extents`: `exclude_extents`
+#'      - `onesdm_species_name`: `species_name`
+#'      - `onesdm_outlier_dist_km`: `outlier_dist_km`
+#'      - `onesdm_outlier_resolution`: `outlier_resolution`
+#'      - `onesdm_outlier_n_cores`: `outlier_n_cores`
+#'      - `onesdm_plot_distribution`: `plot_distribution`.
+#'    - These options supplement those used by the internal functions.
 #'
-#' @return Invisibly returns path to the final processed species data raster
-#'   file ("`species_data_r_<resolution>_km_PA.tif`") saved in the "`data`"
-#'   subdirectory of "`model_dir`".
+#' @return Invisibly returns path to the final processed species distribution
+#'   raster (`species_data_r_<resolution>_km_PA.tif`) in the `data`
+#'   subdirectory of `model_dir`.
 #'
 #' @examples
 #' \dontrun{
@@ -131,7 +108,7 @@
 #'   onesdm_gbif_max_uncertainty = 5L)
 #'
 #' prepare_species_data(
-#'   easin_ids = "R00042", gbif_ids = 2979128, coordinates = NULL,
+#'   easin_ids = "R00042", gbif_ids = "7F977, coordinates = NULL,
 #'   model_dir = "test/Acacia_karroo", climate_dir = "test/climate_data",
 #'   resolution = 10L, verbose = TRUE,
 #'   exclude_extents = list(terra::ext(110, 180, -50, -10)),
@@ -140,7 +117,7 @@
 #' }
 #'
 #' @export
-#' @author Ahmed El-Gabbas
+#' @author Ahmed El-Gabbas, Maryna Golivets
 
 prepare_species_data <- function(
   gbif_ids = NULL,
@@ -159,14 +136,14 @@ prepare_species_data <- function(
 ) {
   valid <- xmin <- xmax <- ymin <- ymax <- nearest_dist <- value <- NULL
 
-  # # ********************************************************************** #
-  # Check inputs ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Arguments from options
+  # ---------------------------------------------------------------------------
 
   gbif_ids <- ecokit::assign_from_options(
     gbif_ids,
     "onesdm_gbif_ids",
-    c("numeric", "character", "integer"),
+    "character",
     allow_null = TRUE
   )
   easin_ids <- ecokit::assign_from_options(
@@ -196,7 +173,16 @@ prepare_species_data <- function(
     "onesdm_resolution",
     c("numeric", "integer")
   )
-  verbose <- ecokit::assign_from_options(verbose, "onesdm_verbose", "logical")
+  verbose <- ecokit::assign_from_options(
+    verbose,
+    "onesdm_verbose",
+    "logical"
+  )
+  exclude_extents <- ecokit::assign_from_options(
+    exclude_extents,
+    "onesdm_exclude_extents",
+    "list"
+  )
   species_name <- ecokit::assign_from_options(
     species_name,
     "onesdm_species_name",
@@ -223,11 +209,28 @@ prepare_species_data <- function(
     "logical"
   )
 
-  # # ||||||||||||||||||||||||||||||||||||||||| #
+  if (length(gbif_ids) == 0L) {
+    gbif_ids <- NULL
+  }
+  if (length(easin_ids) == 0L) {
+    easin_ids <- NULL
+  }
 
-  ## gbif_ids - easin_ids - coordinates ----
+  # ---------------------------------------------------------------------------
+  # Packages
+  # ---------------------------------------------------------------------------
 
-  # at least one of easin_ids, gbif_ids, coordinates must be provided
+  if (outlier_dist_km > 0L) {
+    ecokit::check_packages("nngeo")
+  }
+  if (plot_distribution) {
+    ecokit::check_packages(c("rworldmap", "tidyterra", "ragg"))
+  }
+
+  # ---------------------------------------------------------------------------
+  # Validate arguments & packages
+  # ---------------------------------------------------------------------------
+
   if (is.null(gbif_ids) && is.null(easin_ids) && is.null(coordinates)) {
     ecokit::stop_ctx(
       paste0(
@@ -242,25 +245,27 @@ prepare_species_data <- function(
     )
   }
 
-  # # ||||||||||||||||||||||||||||||||||||||||| #
-
-  ## model_dir -----
-
-  if (is.null(model_dir)) {
+  if (
+    is.null(model_dir) ||
+      length(model_dir) != 1L ||
+      is.na(model_dir) ||
+      !nzchar(trimws(model_dir))
+  ) {
     ecokit::stop_ctx(
       paste0(
-        "The model_dir argument must be provided either directly or via the ",
-        "onesdm_model_dir option."
+        "model_dir must be provided either directly or via the ",
+        "`onesdm_model_dir` option."
       ),
       cat_timestamp = FALSE
     )
   }
 
-  # # ||||||||||||||||||||||||||||||||||||||||| #
-
-  ## climate_dir -----
-
-  if (is.null(climate_dir)) {
+  if (
+    is.null(climate_dir) ||
+      length(climate_dir) != 1L ||
+      is.na(climate_dir) ||
+      !nzchar(trimws(climate_dir))
+  ) {
     ecokit::stop_ctx(
       paste0(
         "`climate_dir` must be provided as a character string ",
@@ -272,12 +277,13 @@ prepare_species_data <- function(
 
   fs::dir_create(climate_dir)
 
-  # # ||||||||||||||||||||||||||||||||||||||||| #
-
-  ## resolution -----
-
-  valid_resolutions <- c(5L, 10L, 20L)
-  if (length(resolution) != 1L || !is.numeric(resolution)) {
+  if (
+    length(resolution) != 1L ||
+      !is.numeric(resolution) ||
+      is.na(resolution) ||
+      !is.finite(resolution) ||
+      resolution != floor(resolution)
+  ) {
     ecokit::stop_ctx(
       paste0(
         "`resolution` must be a single numeric value. ",
@@ -288,6 +294,7 @@ prepare_species_data <- function(
       cat_timestamp = FALSE
     )
   }
+
   if (!resolution %in% valid_resolutions) {
     ecokit::stop_ctx(
       paste0(
@@ -302,14 +309,77 @@ prepare_species_data <- function(
     )
   }
 
-  # # ||||||||||||||||||||||||||||||||||||||||| #
+  if (
+    !is.character(species_name) ||
+      length(species_name) != 1L ||
+      is.na(species_name) ||
+      !nzchar(trimws(species_name))
+  ) {
+    ecokit::stop_ctx(
+      "`species_name` must be a non-empty character scalar.",
+      cat_timestamp = FALSE
+    )
+  }
 
-  ## exclude_extents ------
+  logical_args <- list(
+    verbose = verbose,
+    plot_distribution = plot_distribution,
+    overwrite = overwrite
+  )
+  invalid_logical <- names(logical_args)[
+    !purrr::map_lgl(
+      logical_args,
+      ~ is.logical(.x) && length(.x) == 1L && !is.na(.x)
+    )
+  ]
+  if (length(invalid_logical) > 0L) {
+    ecokit::stop_ctx(
+      paste0(
+        "These arguments must be single non-missing logical values: ",
+        toString(invalid_logical),
+        "."
+      ),
+      cat_timestamp = FALSE
+    )
+  }
 
-  # exclude_extents must be a list of SpatExtent objects
+  numeric_args <- list(
+    outlier_dist_km = outlier_dist_km,
+    outlier_resolution = outlier_resolution,
+    outlier_n_cores = outlier_n_cores
+  )
+  invalid_numeric <- names(numeric_args)[
+    !purrr::map_lgl(
+      numeric_args,
+      ~ is.numeric(.x) && length(.x) == 1L && !is.na(.x) && is.finite(.x)
+    )
+  ]
+  if (length(invalid_numeric) > 0L) {
+    ecokit::stop_ctx(
+      paste0(
+        "These arguments must be finite numeric scalars: ",
+        toString(invalid_numeric),
+        "."
+      ),
+      cat_timestamp = FALSE
+    )
+  }
+  if (
+    outlier_dist_km < 0 ||
+      outlier_resolution <= 0 ||
+      outlier_n_cores < 1 ||
+      outlier_n_cores != floor(outlier_n_cores)
+  ) {
+    ecokit::stop_ctx(
+      "`outlier_dist_km` must be >= 0, `outlier_resolution` > 0,",
+      "and `outlier_n_cores` a positive integer.",
+      cat_timestamp = FALSE
+    )
+  }
+
   if (!is.list(exclude_extents)) {
     ecokit::stop_ctx(
-      "The exclude_extents argument must be a list.",
+      "`exclude_extents` must be a list.",
       exclude_extents = exclude_extents,
       cat_timestamp = FALSE
     )
@@ -329,24 +399,29 @@ prepare_species_data <- function(
       )
     }
 
-    # check that all extents have valid coordinate ranges
     extents_vector <- purrr::map_dfr(exclude_extents, as.vector)
-    invalid_extents_n <- extents_vector %>%
+    invalid_extents_n <- extents_vector |>
       dplyr::mutate(
         ext_id = seq_along(exclude_extents),
-        valid = dplyr::case_when(
-          xmin >= -180L & xmax <= 180L & ymin >= -90L & ymax <= 90L ~ TRUE,
-          .default = FALSE
-        )
-      ) %>%
+        valid = is.finite(xmin) &
+          is.finite(xmax) &
+          is.finite(ymin) &
+          is.finite(ymax) &
+          xmin >= -180 &
+          xmax <= 180 &
+          ymin >= -90 &
+          ymax <= 90 &
+          xmin <= xmax &
+          ymin <= ymax
+      ) |>
       dplyr::filter(!valid)
 
     if (nrow(invalid_extents_n) > 0L) {
       ecokit::stop_ctx(
         paste0(
           "All extents in the `exclude_extents` argument must have valid ",
-          "coordinate ranges: xmin >= -180, xmax <= 180, ",
-          "ymin >= -90, ymax <= 90."
+          "finite, ordered coordinate ranges within longitude [-180, 180] ",
+          "and latitude [-90, 90]."
         ),
         invalid_extents_n = invalid_extents_n,
         invalid_extents_ids = invalid_extents_n$ext_id,
@@ -355,9 +430,9 @@ prepare_species_data <- function(
     }
   }
 
-  # # ********************************************************************** #
-  # File paths ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Paths
+  # ---------------------------------------------------------------------------
 
   path_data <- fs::path(model_dir, "data")
   file_data_raw <- fs::path(path_data, "species_data_raw.RData")
@@ -377,11 +452,11 @@ prepare_species_data <- function(
   )
   fs::dir_create(path_data)
 
-  # # ********************************************************************** #
-  # Check if species data already exists on disk -----
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Check if species data already exists on disk
+  # ---------------------------------------------------------------------------
 
-  if (ecokit::check_tiff(file_data_final, warning = FALSE)) {
+  if (!overwrite && ecokit::check_tiff(file_data_final, warning = FALSE)) {
     ecokit::cat_time(
       paste0(
         "Species data raster already exists at: ",
@@ -391,13 +466,12 @@ prepare_species_data <- function(
       cat_timestamp = FALSE,
       verbose = verbose
     )
-
     return(invisible(file_data_final))
   }
 
-  # # ********************************************************************** #
-  # Print function arguments ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Print function arguments
+  # ---------------------------------------------------------------------------
 
   ecokit::info_chunk(
     "Preparing species occurrence data",
@@ -424,7 +498,7 @@ prepare_species_data <- function(
     )
     ecokit::cat_time(
       paste0(
-        crayon::italic("GBIF ID(s): "),
+        crayon::italic("GBIF taxon key(s): "),
         crayon::blue(
           dplyr::if_else(length(gbif_ids) > 0L, toString(gbif_ids), "None")
         )
@@ -494,7 +568,6 @@ prepare_species_data <- function(
       cat_timestamp = FALSE
     )
 
-    # exclude_extents <- list(ext(), ext())
     if (length(exclude_extents) > 0L) {
       ext_txt <- dplyr::mutate(
         extents_vector,
@@ -508,7 +581,7 @@ prepare_species_data <- function(
           ", ymax: ",
           round(ymax, 2L)
         )
-      ) %>%
+      ) |>
         dplyr::pull(ext_txt)
 
       ecokit::cat_time(
@@ -550,9 +623,9 @@ prepare_species_data <- function(
     }
   }
 
-  # # ********************************************************************** #
-  # GBIF -----
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Process GBIF data
+  # ---------------------------------------------------------------------------
 
   if (is.null(gbif_ids)) {
     gbif_data <- tibble::tibble()
@@ -615,14 +688,14 @@ prepare_species_data <- function(
       gbif_data <- dplyr::select(
         gbif_data,
         tidyselect::all_of(c("longitude", "latitude"))
-      ) %>%
+      ) |>
         dplyr::mutate(source = "gbif")
     }
   }
 
-  # # ********************************************************************** #
-  # EASIN -----
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Process EASIN data
+  # ---------------------------------------------------------------------------
 
   if (is.null(easin_ids)) {
     easin_data <- tibble::tibble()
@@ -697,20 +770,20 @@ prepare_species_data <- function(
       easin_data <- dplyr::select(
         easin_data,
         tidyselect::all_of(c("longitude", "latitude"))
-      ) %>%
+      ) |>
         dplyr::mutate(source = "easin")
     }
   }
 
-  # # ********************************************************************** #
-  # User coordinates -------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Process user coordinates
+  # ---------------------------------------------------------------------------
 
   if (is.null(coordinates)) {
     coordinates_data <- tibble::tibble()
   } else {
     ecokit::info_chunk(
-      "Processing user-defined coordinates",
+      "Processing user-provided coordinates",
       line_char_rep = 65L,
       verbose = verbose,
       cat_date = FALSE,
@@ -721,23 +794,23 @@ prepare_species_data <- function(
       coordinates = coordinates,
       model_dir = model_dir,
       return_data = TRUE
-    ) %>%
+    ) |>
       dplyr::mutate(source = "user")
   }
 
-  # # ********************************************************************** #
-  # Merge all data sources ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Merge all occurrence data
+  # ---------------------------------------------------------------------------
 
   ecokit::info_chunk(
-    "Processing combined species data",
+    "Processing combined occurrence data",
     line_char_rep = 65L,
     verbose = verbose,
     cat_date = FALSE,
     cat_bold = TRUE
   )
 
-  # Initialize an empty sf data frame
+  # Initialise an empty sf data frame
   species_data <- sf::st_sf(
     longitude = numeric(0L),
     latitude = numeric(0L),
@@ -756,7 +829,7 @@ prepare_species_data <- function(
 
   if (nrow(species_data) == 0L) {
     ecokit::stop_ctx(
-      "No species occurrence data available from the provided sources.",
+      "The provided sources did not contain occurrence data.",
       easin_ids = easin_ids,
       gbif_ids = gbif_ids,
       coordinates = coordinates,
@@ -765,10 +838,9 @@ prepare_species_data <- function(
   }
 
   # Save the total number of records before excluding outliers
-
   ecokit::cat_time(
     paste0(
-      "Saving raw merged species data to: ",
+      "Saving raw merged occurrence data to: ",
       crayon::blue(file_data_raw)
     ),
     verbose = verbose,
@@ -793,90 +865,75 @@ prepare_species_data <- function(
   # Ensure species_data2 is always defined
   species_data2 <- species_data
 
-  # # ********************************************************************** #
-  # Exclude spatial outliers ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Exclude spatial outliers
+  # ---------------------------------------------------------------------------
 
-  if (outlier_dist_km > 0L) {
-    if (!requireNamespace("nngeo", quietly = TRUE)) {
-      ecokit::stop_ctx(
-        paste0(
-          "The nngeo package is required to exclude spatial ",
-          "outliers. Please install it using: `install.packages('nngeo')`"
-        ),
-        cat_timestamp = FALSE
-      )
-    }
+  ecokit::cat_time(
+    paste0(
+      "Excluding spatial outliers beyond ",
+      crayon::blue(outlier_dist_km),
+      " km distance threshold using ",
+      crayon::blue(outlier_n_cores),
+      " cores"
+    ),
+    verbose = verbose,
+    cat_timestamp = FALSE
+  )
 
-    # CoordinateCleaner::cc_outl does not work with large datasets
-    # https://github.com/ropensci/CoordinateCleaner/issues/110
-    # species_data2 <- CoordinateCleaner::clean_coordinates(
-    #   x = sf::st_drop_geometry(species_data),
-    #   lon = "longitude", lat = "latitude", species = "species",
-    #   tests = "outliers", outliers_method = "distance",
-    #   outliers_td = outlier_dist_km)
+  species_data2 <- ecokit::nearest_dist_sf(
+    sf_object = species_data,
+    resolution = outlier_resolution,
+    n_cores = outlier_n_cores
+  )
 
+  excluded_data <- species_data2 |>
+    dplyr::filter(
+      !is.na(nearest_dist) & nearest_dist >= outlier_dist_km
+    )
+  species_data2 <- species_data2 |>
+    dplyr::filter(
+      is.na(nearest_dist) | nearest_dist < outlier_dist_km
+    )
+
+  n_excluded <- nrow(excluded_data)
+  ecokit::cat_time(
+    paste0(
+      "Number of records excluded as spatial outliers: ",
+      ecokit::format_number(n_excluded),
+      " (",
+      round((n_excluded / n_records) * 100L, 2L),
+      "%)"
+    ),
+    verbose = verbose,
+    cat_timestamp = FALSE,
+    level = 1L
+  )
+
+  if (nrow(excluded_data) > 0L) {
     ecokit::cat_time(
       paste0(
-        "Excluding spatial outliers beyond ",
-        crayon::blue(outlier_dist_km),
-        " km distance threshold using ",
-        crayon::blue(outlier_n_cores),
-        " cores"
+        "Saving excluded outlier species data to: ",
+        crayon::blue(file_data_outliers)
       ),
       verbose = verbose,
       cat_timestamp = FALSE
     )
-
-    species_data2 <- ecokit::nearest_dist_sf(
-      sf_object = species_data,
-      resolution = outlier_resolution,
-      n_cores = outlier_n_cores
+    ecokit::save_as(
+      object = excluded_data,
+      object_name = "species_data_outliers",
+      out_path = file_data_outliers
     )
-
-    excluded_data <- dplyr::filter(
-      species_data2,
-      nearest_dist >= outlier_dist_km
-    )
-    species_data2 <- dplyr::filter(
-      species_data2,
-      nearest_dist < outlier_dist_km
-    )
-
-    n_excluded <- n_records - nrow(species_data2)
-    ecokit::cat_time(
-      paste0(
-        "Number of records excluded as spatial outliers: ",
-        ecokit::format_number(n_excluded),
-        " (",
-        round((n_excluded / n_records) * 100L, 2L),
-        "%)"
-      ),
-      verbose = verbose,
-      cat_timestamp = FALSE,
-      level = 1L
-    )
-
-    if (nrow(excluded_data) > 0L) {
-      ecokit::cat_time(
-        paste0(
-          "Saving excluded outlier species data to: ",
-          crayon::blue(file_data_outliers)
-        ),
-        verbose = verbose,
-        cat_timestamp = FALSE
-      )
-      ecokit::save_as(
-        object = excluded_data,
-        object_name = "species_data_outliers",
-        out_path = file_data_outliers
-      )
-    }
+  } else if (fs::file_exists(file_data_outliers)) {
+    fs::file_delete(file_data_outliers)
+  } else if (fs::file_exists(file_data_outliers)) {
+    # Avoid leaving an outdated outlier file from an earlier run.
+    fs::file_delete(file_data_outliers)
   }
 
-  # # ********************************************************************** #
-  # Saving species data ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Save occurrence data
+  # ---------------------------------------------------------------------------
 
   ecokit::cat_time(
     paste0(
@@ -893,9 +950,9 @@ prepare_species_data <- function(
     out_path = file_data
   )
 
-  # # ********************************************************************** #
-  # Load mask layer ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Load mask layer
+  # ---------------------------------------------------------------------------
 
   ecokit::cat_time(
     paste0(
@@ -916,12 +973,12 @@ prepare_species_data <- function(
     wrap = FALSE
   )
 
-  # # ********************************************************************** #
-  # Rasterize species observations ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Rasterise occurrences
+  # ---------------------------------------------------------------------------
 
   ecokit::cat_time(
-    "Rasterizing species occurrence data to match mask layer resolution",
+    "Rasterising species occurrence data to match mask layer resolution",
     verbose = verbose,
     cat_timestamp = FALSE
   )
@@ -932,7 +989,7 @@ prepare_species_data <- function(
     field = 1L,
     background = 0L
   )
-  species_data_r <- (species_data_r * mask_layer) %>%
+  species_data_r <- (species_data_r * mask_layer) |>
     stats::setNames(ecokit::replace_space(species_name))
 
   # Number of grid cells with species presence
@@ -941,6 +998,7 @@ prepare_species_data <- function(
     fun = "sum",
     na.rm = TRUE
   )[1L, 1L]
+
   ecokit::cat_time(
     paste0(
       "Number of grid cells at resolution of ",
@@ -953,11 +1011,10 @@ prepare_species_data <- function(
     level = 1L
   )
 
-  # Save the number of presence cells before exclusion
-
+  # Save rasterised species data
   ecokit::cat_time(
     paste0(
-      "Saving rasterized species data to: ",
+      "Saving rasterised species data to: ",
       crayon::blue(file_data_raster)
     ),
     verbose = verbose,
@@ -970,13 +1027,13 @@ prepare_species_data <- function(
     gdal = c("COMPRESS=ZSTD", "ZSTD_LEVEL=22", "TILED=YES")
   )
 
-  # # ********************************************************************** #
-  # Exclude spatial extents ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Exclude spatial extents
+  # ---------------------------------------------------------------------------
 
   if (length(exclude_extents) > 0L) {
     ecokit::cat_time(
-      "Excluding provided spatial extent(s) from species data",
+      "Excluding occurrences within provided spatial extent(s)",
       verbose = verbose,
       cat_timestamp = FALSE
     )
@@ -989,7 +1046,7 @@ prepare_species_data <- function(
         updatevalue = 0L
       )
     }
-    species_data_r <- (species_data_r * mask_layer) %>%
+    species_data_r <- (species_data_r * mask_layer) |>
       stats::setNames(ecokit::replace_space(species_name))
 
     n_cells_presence_2 <- terra::global(
@@ -1051,9 +1108,9 @@ prepare_species_data <- function(
     )
   }
 
-  # # ********************************************************************** #
-  # Plotting ------
-  # # ********************************************************************** #
+  # ---------------------------------------------------------------------------
+  # Plot data
+  # ---------------------------------------------------------------------------
 
   n_cells_presence <- terra::global(
     species_data_r,
@@ -1061,7 +1118,11 @@ prepare_species_data <- function(
     na.rm = TRUE
   )[1L, 1L]
 
-  if (plot_distribution && n_cells_presence > 0L) {
+  if (
+    isTRUE(plot_distribution) &&
+      is.finite(n_cells_presence) &&
+      n_cells_presence > 0L
+  ) {
     ecokit::cat_time(
       paste0(
         "Generating species distribution plot at: ",
@@ -1071,16 +1132,14 @@ prepare_species_data <- function(
       cat_timestamp = FALSE
     )
 
-    ecokit::check_packages(c("rworldmap", "tidyterra", "ragg"))
-
-    # aggregate species distribution to 0.5 degree resolution for plotting
-    species_data_r_4_plot <- species_data_r %>%
+    # Aggregate species distribution to 0.5 degree resolution for plotting
+    species_data_r_4_plot <- species_data_r |>
       terra::aggregate(
-        fact = round(0.5 / (resolution / 111.32)),
+        fact = max(1L, as.integer(round(0.5 / (resolution / 111.32)))),
         fun = "max",
         na.rm = TRUE
-      ) %>%
-      terra::classify(cbind(0L, NA)) %>%
+      ) |>
+      terra::classify(cbind(0L, NA)) |>
       terra::as.factor()
 
     ecokit::quietly(
@@ -1125,8 +1184,8 @@ prepare_species_data <- function(
     rm(species_data_r_4_plot, species_data_r, envir = environment())
     invisible(gc())
 
+    # Plot excluded extents if provided
     if (length(exclude_extents) > 0L) {
-      # Plot excluded extents if provided
       species_data_plot <- species_data_plot +
         ggplot2::geom_rect(
           data = extents_vector,
@@ -1144,12 +1203,13 @@ prepare_species_data <- function(
         )
     }
 
-    if (
-      !is.null(gbif_ids) &&
-        !identical(gbif_boundaries, c(-180L, 180L, -90L, 90L))
-    ) {
-      # Plot GBIF gbif_boundaries if not global
-      boundaries_data <- as.data.frame(matrix(gbif_boundaries, nrow = 1L)) %>%
+    # Plot GBIF gbif_boundaries if not global
+    is_global <- isTRUE(all.equal(
+      as.numeric(gbif_boundaries),
+      c(-180, 180, -90, 90)
+    ))
+    if (!is.null(gbif_ids) && !is_global) {
+      boundaries_data <- as.data.frame(matrix(gbif_boundaries, nrow = 1L)) |>
         stats::setNames(c("xmin", "xmax", "ymin", "ymax"))
       species_data_plot <- species_data_plot +
         ggplot2::geom_rect(
@@ -1199,8 +1259,10 @@ prepare_species_data <- function(
       quality = 100L,
       units = "cm"
     )
-    print(species_data_plot)
-    grDevices::dev.off()
+    tryCatch(
+      print(species_data_plot),
+      finally = grDevices::dev.off()
+    )
   }
 
   return(invisible(file_data_final))
