@@ -54,6 +54,11 @@
 #'   `onesdm_plot_distribution` option.
 #' @param verbose (logical) If `TRUE` (default), prints progress messages during
 #'   execution. Can also be set via the `onesdm_verbose` option.
+#' @param overwrite (logical) If `TRUE`, re-processes the merged occurrence data
+#'   and raster even when the final raster already exists. This does not force
+#'   the GBIF or EASIN download helpers to refresh their own caches; configure
+#'   `onesdm_gbif_overwrite` and `onesdm_easin_overwrite` for that. Defaults to
+#'   `FALSE` and can also be set via `onesdm_species_data_overwrite`.
 #'
 #' @details
 #' The function performs the following steps:
@@ -108,7 +113,7 @@
 #'   onesdm_gbif_max_uncertainty = 5L)
 #'
 #' prepare_species_data(
-#'   easin_ids = "R00042", gbif_ids = "7F977, coordinates = NULL,
+#'   easin_ids = "R00042", gbif_ids = "7F977", coordinates = NULL,
 #'   model_dir = "test/Acacia_karroo", climate_dir = "test/climate_data",
 #'   resolution = 10L, verbose = TRUE,
 #'   exclude_extents = list(terra::ext(110, 180, -50, -10)),
@@ -209,6 +214,12 @@ prepare_species_data <- function(
     "logical"
   )
 
+  overwrite <- ecokit::assign_from_options(
+    overwrite,
+    "onesdm_species_data_overwrite",
+    "logical"
+  )
+
   if (length(gbif_ids) == 0L) {
     gbif_ids <- NULL
   }
@@ -295,6 +306,7 @@ prepare_species_data <- function(
     )
   }
 
+  valid_resolutions <- c(5L, 10L, 20L)
   if (!resolution %in% valid_resolutions) {
     ecokit::stop_ctx(
       paste0(

@@ -78,6 +78,12 @@ via the \code{onesdm_outlier_n_cores} option. Defaults to \code{6L}.}
 \item{plot_distribution}{(logical) If \code{TRUE} (default), generates and saves
 JPEG map of the final species distribution. Can also be set via the
 \code{onesdm_plot_distribution} option.}
+
+\item{overwrite}{(logical) If \code{TRUE}, re-processes the merged occurrence data
+and raster even when the final raster already exists. This does not force
+the GBIF or EASIN download helpers to refresh their own caches; configure
+\code{onesdm_gbif_overwrite} and \code{onesdm_easin_overwrite} for that. Defaults to
+\code{FALSE} and can also be set via \code{onesdm_species_data_overwrite}.}
 }
 \value{
 Invisibly returns path to the final processed species distribution
@@ -140,6 +146,25 @@ function calls.
 \item These options supplement those used by the internal functions.
 }
 }
+}
+\examples{
+\dontrun{
+options(
+  onesdm_gbif_verbose = TRUE,
+  onesdm_start_year = 1990L,
+  onesdm_gbif_overwrite = FALSE,
+  onesdm_gbif_boundaries = c(-170L, 170L, -80L, 80L),
+  onesdm_gbif_max_uncertainty = 5L)
+
+prepare_species_data(
+  easin_ids = "R00042", gbif_ids = "7F977", coordinates = NULL,
+  model_dir = "test/Acacia_karroo", climate_dir = "test/climate_data",
+  resolution = 10L, verbose = TRUE,
+  exclude_extents = list(terra::ext(110, 180, -50, -10)),
+  species_name = "Acacia_karroo",
+  outlier_dist_km = 200L, outlier_resolution = 0.25, outlier_n_cores = 4L)
+}
+
 }
 \author{
 Ahmed El-Gabbas, Maryna Golivets
